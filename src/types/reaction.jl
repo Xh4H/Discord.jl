@@ -1,5 +1,13 @@
 export Reaction,
-    ReactionCountDetails
+    ReactionCountDetails,
+    ReactionType
+
+"""
+Whether a reaction is a normal one or a super reaction.
+More details [here](https://discord.com/developers/docs/resources/message#get-reactions-reaction-types).
+"""
+@enum ReactionType RT_NORMAL=0 RT_BURST=1
+@boilerplate ReactionType :export :lower
 
 """
 The counts of normal and super reactions of a [`Reaction`](@ref).

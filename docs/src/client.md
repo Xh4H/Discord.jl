@@ -19,9 +19,13 @@ Base.isopen
 Base.close
 Base.wait
 request_guild_members
+request_soundboard_sounds
+request_channel_info
 update_voice_state
 update_presence
 heartbeat_ping
+Intent
+has_intent
 ```
 
 ## Event Handlers

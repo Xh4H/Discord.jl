@@ -11,7 +11,8 @@ export GuildCreate,
     GuildMembersChunk,
     GuildRoleCreate,
     GuildRoleUpdate,
-    GuildRoleDelete
+    GuildRoleDelete,
+    GuildStickersUpdate
 
 """
 Sent when a new [`Guild`](@ref) is created.
@@ -108,15 +109,32 @@ struct GuildMemberUpdate <: AbstractEvent
     roles::Vector{Snowflake}
     user::User
     nick::OptionalNullable{String}
+    avatar::OptionalNullable{String}
+    banner::OptionalNullable{String}
+    joined_at::OptionalNullable{DateTime}
+    premium_since::OptionalNullable{DateTime}
+    deaf::Optional{Bool}
+    mute::Optional{Bool}
+    pending::Optional{Bool}
+    communication_disabled_until::OptionalNullable{DateTime}
+    flags::Optional{Int}
+    avatar_decoration_data::OptionalNullable{AvatarDecorationData}
+    collectibles::OptionalNullable{Dict{Symbol, Any}}
 end
 @boilerplate GuildMemberUpdate :constructors :docs :mock
 
 """
 Sent when the [`Client`](@ref) requests guild members with [`request_guild_members`](@ref).
+Large answers are split into several chunks.
 """
 struct GuildMembersChunk <: AbstractEvent
     guild_id::Snowflake
     members::Vector{Member}
+    chunk_index::Int
+    chunk_count::Int
+    not_found::Optional{Vector{Snowflake}}
+    presences::Optional{Vector{Presence}}
+    nonce::Optional{String}
 end
 @boilerplate GuildMembersChunk :constructors :docs :mock
 
@@ -146,3 +164,12 @@ struct GuildRoleDelete <: AbstractEvent
     role_id::Snowflake
 end
 @boilerplate GuildRoleDelete :constructors :docs :mock
+
+"""
+Sent when a [`Guild`](@ref) has its [`Sticker`](@ref)s updated.
+"""
+struct GuildStickersUpdate <: AbstractEvent
+    guild_id::Snowflake
+    stickers::Vector{Sticker}
+end
+@boilerplate GuildStickersUpdate :constructors :docs :mock

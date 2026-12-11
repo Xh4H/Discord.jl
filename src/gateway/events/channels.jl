@@ -37,7 +37,8 @@ ChannelDelete(d::Dict{Symbol, Any}) = ChannelDelete(; d...)
 Sent when a [`DiscordChannel`](@ref)'s pins are updated.
 """
 struct ChannelPinsUpdate <: AbstractEvent
+    guild_id::Optional{Snowflake}
     channel_id::Snowflake
-    last_pin_timestamp::Nullable{DateTime}
+    last_pin_timestamp::OptionalNullable{DateTime}
 end
 @boilerplate ChannelPinsUpdate :constructors :docs :mock

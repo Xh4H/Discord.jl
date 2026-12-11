@@ -25,7 +25,7 @@ struct Invite
     approximate_presence_count::Optional{Int}
     approximate_member_count::Optional{Int}
     expires_at::OptionalNullable{DateTime}
-    guild_scheduled_event::Optional{Dict{Symbol, Any}}
+    guild_scheduled_event::Optional{GuildScheduledEvent}
     flags::Optional{Int}
     roles::Optional{Vector{Role}}
     # Metadata.

@@ -79,6 +79,13 @@
         @test d == Dict("op" => 4, "d" => Dict(
             "guild_id" => 1, "channel_id" => nothing, "self_mute" => false, "self_deaf" => false,
         ))
+
+        @test request_soundboard_sounds(c, [1, 2])
+        @test only(written(c)) == Dict("op" => 31, "d" => Dict("guild_ids" => ["1", "2"]))
+        @test request_channel_info(c, 5)
+        @test only(written(c)) == Dict("op" => 43, "d" => Dict(
+            "guild_id" => "5", "fields" => ["status", "voice_start_time"],
+        ))
     end
 
     @testset "Send rate limit" begin

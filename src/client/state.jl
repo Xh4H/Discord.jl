@@ -234,9 +234,13 @@ function Base.put!(s::State, g::Guild; kwargs...)
     channels = map(ch -> ch.id, chs)
     g = @set g.djl_channels = Set(channels)
     g = @set g.channels = missing
+    # Active threads are stored with the channels, but not listed in the guild's channels.
+    threads = coalesce(g.threads, DiscordChannel[])
+    g = @set g.threads = missing
 
     insert_or_update!(s.guilds, g)
     put!(s, chs; kwargs..., guild=g.id)
+    put!(s, threads; kwargs..., guild=g.id)
     foreach(m -> put!(s, m; kwargs..., guild=g.id), ms)
     foreach(p -> put!(s, p; kwargs..., guild=g.id), ps)
 
@@ -253,7 +257,9 @@ function Base.put!(s::State, ch::DiscordChannel; kwargs...)
     end
 
     foreach(u -> put!(s, u; kwargs...), coalesce(ch.recipients, User[]))
-    haskey(s.guilds, ch.guild_id) && push!(s.guilds[ch.guild_id].djl_channels, ch.id)
+    if !isthread(ch) && haskey(s.guilds, ch.guild_id) && s.guilds[ch.guild_id] isa Guild
+        push!(s.guilds[ch.guild_id].djl_channels, ch.id)
+    end
 
     return insert_or_update!(s.channels, ch)
 end
@@ -334,7 +340,7 @@ function Base.put!(s::State, e::Emoji; kwargs...)
         if ismissing(m.reactions)
             s.messages[message] = @set m.reactions = [Reaction(; count=1, me=isclient, emoji=e)]
         else
-            idx = findfirst(r -> r.emoji.name == e.name, m.reactions)
+            idx = findfirst(r -> sameemoji(r.emoji, e), m.reactions)
             if idx === nothing
                 push!(m.reactions, Reaction(; count=1, me=isclient, emoji=e))
             else
@@ -349,6 +355,9 @@ function Base.put!(s::State, e::Emoji; kwargs...)
 
     return e
 end
+
+# Whether two emojis are the same: custom emojis by ID, Unicode emojis by name.
+sameemoji(a::Emoji, b::Emoji) = a.id === nothing ? b.id === nothing && a.name == b.name : a.id == b.id
 
 # Insert or update a value in the cache.
 insert_or_update!(d, k, v; kwargs...) = d[k] = haskey(d, k) ? merge(d[k], v) : v

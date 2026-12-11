@@ -94,6 +94,15 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   try `/roll`, `/fruit` (autocomplete), `/poll` (buttons, select), `/feedback` (modal) and
   right-click a user > Apps > Avatar (deferred response).
 
+## Status after Phase 3 (2026-12-11)
+
+- Suite: **608/608** offline on Julia 1.13.5 and 1.10.14; **644/644** with the live tests.
+  Live, every event Discord sent parsed (the suite now fails on any `UnknownEvent`), and
+  Discord answered `request_soundboard_sounds` and `request_channel_info`.
+- Not seen live yet (need a human, or permissions/features the test guilds lack): thread,
+  scheduled event, auto moderation, poll vote, soundboard and monetization events. They're
+  tested with payloads built from the docs' field tables.
+
 ## Breaking changes so far (for the CHANGELOG)
 
 - Requires Julia 1.10; API v10 on `discord.com`.
@@ -138,6 +147,13 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   `Webhook.channel_id`, `AuditLogEntry.user_id`, `Emoji.name`, `Invite.channel`,
   `Connection.revoked`/`integrations`), and positional constructors take the new fields.
 - Timestamps are sent as ISO 8601 strings (were Unix seconds).
+- Phase 3: `GuildMemberUpdate`, `GuildMembersChunk`, `MessageReactionAdd/Remove`,
+  `TypingStart` and `ChannelPinsUpdate` have new fields (positional constructors changed);
+  `ChannelPinsUpdate.last_pin_timestamp` can be missing; `VoiceServerUpdate.endpoint` can be
+  `nothing`. `Guild.stage_instances/guild_scheduled_events/soundboard_sounds`,
+  `AuditLog.guild_scheduled_events/auto_moderation_rules` and `Invite.guild_scheduled_event`
+  are typed objects instead of Dicts. Threads in GUILD_CREATE are cached but not added to the
+  guild's channels.
 - Vectors of enums can be given as enum values (they could only be integers before).
 
 ---
@@ -279,14 +295,35 @@ is parsed with its type. All differences left are deliberate (GUILD_CREATE-only 
 
 ## Phase 3: Missing gateway events
 
-- [ ] Threads: `THREAD_CREATE/UPDATE/DELETE/LIST_SYNC/MEMBER_UPDATE/MEMBERS_UPDATE`
+All 79 dispatch events of the docs are parsed (34 before; Hello, Reconnect and Invalid
+Session are opcodes, handled by the gateway). A test checks the list against the docs.
+
+- [x] Threads: `THREAD_CREATE/UPDATE/DELETE/LIST_SYNC/MEMBER_UPDATE/MEMBERS_UPDATE`; threads
+      are cached with the channels (from GUILD_CREATE too), but not listed in a guild's channels
 - [x] `INTERACTION_CREATE` (see Phase 4)
-- [ ] `MESSAGE_REACTION_REMOVE_EMOJI`, `MESSAGE_POLL_VOTE_ADD/REMOVE`
-- [ ] `GUILD_STICKERS_UPDATE`, `GUILD_EMOJIS_UPDATE` (check shape), `GUILD_AUDIT_LOG_ENTRY_CREATE`
-- [ ] `GUILD_SCHEDULED_EVENT_*`, `STAGE_INSTANCE_*`, `INVITE_CREATE/DELETE`
-- [ ] `INTEGRATION_CREATE/UPDATE/DELETE`, `AUTO_MODERATION_*`
-- [ ] `ENTITLEMENT_*`, `APPLICATION_COMMAND_PERMISSIONS_UPDATE`, `GUILD_SOUNDBOARD_*`
-- [ ] Update the `EVENTS_FIRED` table in `src/rest/rest.jl` and the cache handlers in `Defaults.jl`
+- [x] `MESSAGE_REACTION_REMOVE_EMOJI`, `MESSAGE_POLL_VOTE_ADD/REMOVE`; burst reaction fields
+- [x] `GUILD_STICKERS_UPDATE` (cached), `GUILD_AUDIT_LOG_ENTRY_CREATE`
+- [x] `GUILD_SCHEDULED_EVENT_*`, `STAGE_INSTANCE_*`, `INVITE_CREATE/DELETE`
+- [x] `INTEGRATION_CREATE/UPDATE/DELETE`, `AUTO_MODERATION_*`
+- [x] `ENTITLEMENT_*`, `SUBSCRIPTION_*`, `APPLICATION_COMMAND_PERMISSIONS_UPDATE`,
+      `GUILD_SOUNDBOARD_*`, `SOUNDBOARD_SOUNDS`, `VOICE_CHANNEL_EFFECT_SEND`,
+      `VOICE_CHANNEL_STATUS_UPDATE`, `VOICE_CHANNEL_START_TIME_UPDATE`, `CHANNEL_INFO`,
+      `RATE_LIMITED`
+- [x] New fields of existing events (`GUILD_MEMBER_UPDATE`, `GUILD_MEMBERS_CHUNK`, reactions,
+      `TYPING_START`, `CHANNEL_PINS_UPDATE`, nullable `VOICE_SERVER_UPDATE` endpoint)
+- [x] New types: `AutoModerationRule`, `GuildScheduledEvent`, `StageInstance`,
+      `SoundboardSound`, `Entitlement`, `Subscription` (replacing Dicts in `Guild`,
+      `AuditLog`, `Invite`)
+- [x] Gateway commands `request_soundboard_sounds` (op 31), `request_channel_info` (op 43)
+- [x] Cache handlers in `Defaults.jl` (threads, stickers, reaction emoji removal, member
+      updates keep all fields, members chunk presences)
+- [x] Bugs fixed on the way: activities with buttons made PRESENCE_UPDATE and GUILD_CREATE
+      fail to parse; TYPING_START timestamps were read as milliseconds (dates in 1970);
+      CHANNEL_DELETE deleted the cached guild with the channel's ID instead of removing the
+      channel from its guild; MESSAGE_DELETE_BULK touched the guild ID in the channel cache;
+      reactions were matched by name only (two custom emojis with the same name were mixed up)
+- Moved to Phase 5: the `EVENTS_FIRED` table in `src/rest/rest.jl`, which maps endpoints to
+  the events they fire, follows the endpoints
 
 ## Phase 5: REST coverage
 
@@ -300,6 +337,9 @@ is parsed with its type. All differences left are deliberate (GUILD_CREATE-only 
 - [ ] Reactions (`type` for burst reactions), crossposting, follow announcement channel
 - [ ] Remove endpoints that are gone (e.g. guild embed)
 - [ ] Bring the CRUD layer (`src/rest/crud/`) in line with the new types
+- [ ] Update `EVENTS_FIRED` in `src/rest/rest.jl` for the new endpoints (threads, stickers,
+      scheduled events...); its `/guilds/\d+/members/\d+/$` pattern has a stray slash
+- [ ] Document `encode_emoji` (exported, not in the docs)
 
 ## Phase 6: Docs, examples, release
 

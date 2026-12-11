@@ -14,6 +14,7 @@ If a field value can be `missing`, then its keyword is optional.
 
 ```@docs
 Snowflake
+Permissions
 Activity
 ActivityTimestamps
 ActivityEmoji
@@ -29,6 +30,14 @@ AuditLogEntry
 AuditLogChange
 AuditLogOptions
 ActionType
+AutoModerationRule
+AutoModerationTriggerMetadata
+AutoModerationAction
+AutoModerationActionMetadata
+AutoModerationTriggerType
+AutoModerationKeywordPresetType
+AutoModerationEventType
+AutoModerationActionType
 Ban
 DiscordChannel
 ChannelType
@@ -40,6 +49,8 @@ ChannelMention
 ClientStatus
 Connection
 Embed
+Entitlement
+EntitlementType
 EmbedThumbnail
 EmbedVideo
 EmbedImage
@@ -59,6 +70,13 @@ PremiumTier
 WelcomeScreen
 WelcomeScreenChannel
 GuildWidgetSettings
+GuildScheduledEvent
+GuildScheduledEventEntityMetadata
+GuildScheduledEventRecurrenceRule
+GuildScheduledEventUser
+GuildScheduledEventEntityType
+GuildScheduledEventStatus
+PrivacyLevel
 Integration
 IntegrationAccount
 Invite
@@ -86,13 +104,18 @@ Presence
 PresenceStatus
 Reaction
 ReactionCountDetails
+ReactionType
 Role
 RoleTags
 RoleColors
+SoundboardSound
+StageInstance
 Sticker
 StickerItem
 StickerType
 StickerFormatType
+Subscription
+SubscriptionStatus
 User
 VoiceRegion
 VoiceState

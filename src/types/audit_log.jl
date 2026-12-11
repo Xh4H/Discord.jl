@@ -143,7 +143,10 @@ struct AuditLogChange{T, U}
     key::String
     type::Type{U}
 end
-@boilerplate AuditLogChange :docs :mock
+@boilerplate AuditLogChange :docs
+function mock(::Type{AuditLogChange}; kwargs...)
+    return AuditLogChange(; key="name", new_value=randstring(), old_value=randstring(), kwargs...)
+end
 
 AuditLogChange(d::Dict{Symbol, Any}) = AuditLogChange(; d...)
 function AuditLogChange(; kwargs...)
@@ -275,8 +278,8 @@ More details [here](https://discord.com/developers/docs/resources/audit-log#audi
 struct AuditLog
     application_commands::Optional{Vector{ApplicationCommand}}
     audit_log_entries::Vector{AuditLogEntry}
-    auto_moderation_rules::Optional{Vector{Dict{Symbol, Any}}}
-    guild_scheduled_events::Optional{Vector{Dict{Symbol, Any}}}
+    auto_moderation_rules::Optional{Vector{AutoModerationRule}}
+    guild_scheduled_events::Optional{Vector{GuildScheduledEvent}}
     integrations::Optional{Vector{Dict{Symbol, Any}}}  # Partial integrations.
     threads::Optional{Vector{DiscordChannel}}
     users::Vector{User}

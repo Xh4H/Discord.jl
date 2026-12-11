@@ -1,4 +1,6 @@
 export request_guild_members,
+    request_soundboard_sounds,
+    request_channel_info,
     update_voice_state,
     update_presence
 
@@ -216,6 +218,36 @@ function request_guild_members(
     user_ids === nothing || (d["user_ids"] = user_ids)
     nonce === nothing || (d["nonce"] = nonce)
     return send_command(c, 8, d)
+end
+
+"""
+    request_soundboard_sounds(c::Client, guilds::AbstractVector{<:Integer}) -> Bool
+
+Request the [`SoundboardSound`](@ref)s of [`Guild`](@ref)s. The gateway sends a
+[`SoundboardSounds`](@ref) event in response, for each guild.
+More details [here](https://discord.com/developers/docs/events/gateway-events#request-soundboard-sounds).
+"""
+function request_soundboard_sounds(c::Client, guilds::AbstractVector{<:Integer})
+    return send_command(c, 31, Dict("guild_ids" => string.(guilds)))
+end
+
+"""
+    request_channel_info(
+        c::Client,
+        guild::Integer;
+        fields::AbstractVector{<:AbstractString}=["status", "voice_start_time"],
+    ) -> Bool
+
+Request the ephemeral data of a [`Guild`](@ref)'s voice channels: their status and the time
+their call started. The gateway sends a [`ChannelInfo`](@ref) event in response.
+More details [here](https://discord.com/developers/docs/events/gateway-events#request-channel-info).
+"""
+function request_channel_info(
+    c::Client,
+    guild::Integer;
+    fields::AbstractVector{<:AbstractString}=["status", "voice_start_time"],
+)
+    return send_command(c, 43, Dict("guild_id" => string(guild), "fields" => fields))
 end
 
 """

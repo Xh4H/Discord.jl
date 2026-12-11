@@ -23,6 +23,11 @@
     add_handler!(c, Ready, (c, e) -> put!(ready, e))
     add_handler!(c, Resumed, (c, e) -> put!(resumed, e))
     add_handler!(c, GuildCreate, (c, e) -> put!(guilds, e))
+    sounds, infos = Channel{SoundboardSounds}(Inf), Channel{ChannelInfo}(Inf)
+    add_handler!(c, SoundboardSounds, (c, e) -> put!(sounds, e))
+    add_handler!(c, ChannelInfo, (c, e) -> put!(infos, e))
+    received = Set{Type}()
+    add_handler!(c, AbstractEvent, (c, e) -> push!(received, typeof(e)))
     # Events that aren't implemented yet, or that failed to parse.
     add_handler!(c, UnknownEvent, (c, e) -> (unknown[e.t] = get(unknown, e.t, 0) + 1))
 
@@ -63,6 +68,21 @@
 
     @testset "Presence" begin
         @test update_presence(c; status=PS_IDLE, activities=[Dict("name" => "tests", "type" => 0)])
+    end
+
+    @testset "Gateway requests" begin
+        ids = collect(keys(c.state.guilds))
+        @test request_soundboard_sounds(c, ids)
+        for _ in ids
+            e = timedtake(sounds, 30)
+            @test e isa SoundboardSounds
+            e isa SoundboardSounds && @test e.guild_id in ids
+        end
+        @test request_channel_info(c, first(ids))
+        e = timedtake(infos, 30)
+        # Channel info may not be available to every bot.
+        e === nothing && @info "No CHANNEL_INFO response"
+        e === nothing || @test e.guild_id == first(ids)
     end
 
     @testset "Application commands" begin
@@ -123,5 +143,8 @@
 
     close(c)
     @test !isopen(c)
+    @info "Events received" types=sort(map(string, collect(received)))
+    # Every event sent by Discord was parsed.
+    @test isempty(unknown)
     isempty(unknown) || @info "Events received as UnknownEvent" unknown
 end

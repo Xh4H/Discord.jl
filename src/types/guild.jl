@@ -145,9 +145,9 @@ struct Guild <: AbstractGuild
     channels::Optional{Vector{DiscordChannel}}
     threads::Optional{Vector{DiscordChannel}}
     presences::Optional{Vector{Presence}}
-    stage_instances::Optional{Vector{Dict{Symbol, Any}}}
-    guild_scheduled_events::Optional{Vector{Dict{Symbol, Any}}}
-    soundboard_sounds::Optional{Vector{Dict{Symbol, Any}}}
+    stage_instances::Optional{Vector{StageInstance}}
+    guild_scheduled_events::Optional{Vector{GuildScheduledEvent}}
+    soundboard_sounds::Optional{Vector{SoundboardSound}}
     # Discord.jl's cache.
     djl_users::Optional{Set{Snowflake}}
     djl_channels::Optional{Set{Snowflake}}

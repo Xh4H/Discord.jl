@@ -20,8 +20,23 @@ struct TypingStart <: AbstractEvent
     guild_id::Optional{Snowflake}
     user_id::Snowflake
     timestamp::DateTime
+    member::Optional{Member}
 end
-@boilerplate TypingStart :constructors :docs :mock
+@boilerplate TypingStart :docs :mock
+TypingStart(d::Dict{Symbol, Any}) = TypingStart(; d...)
+function TypingStart(;
+    channel_id, user_id, timestamp, guild_id=missing, member=missing, kwargs...,
+)
+    # Unlike other Unix timestamps, this one is in seconds.
+    ts = timestamp isa Integer ? unix2datetime(timestamp) : datetime(timestamp)
+    return TypingStart(
+        snowflake(channel_id),
+        ismissing(guild_id) ? missing : snowflake(guild_id),
+        snowflake(user_id),
+        ts,
+        member isa AbstractDict ? Member(member) : member,
+    )
+end
 
 """
 Sent when a [`User`](@ref)'s details are updated.

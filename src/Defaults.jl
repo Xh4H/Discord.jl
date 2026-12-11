@@ -4,7 +4,7 @@ export handler_cached,
     mandatory
 
 using Discord
-using Discord: logkws, withsem, snowflake
+using Discord: logkws, withsem, snowflake, sameemoji, isthread
 using Setfield
 
 function mandatory(c::Client, e::Ready)
@@ -31,7 +31,31 @@ handler(c::Client, e::Union{ChannelCreate, ChannelUpdate}) = put!(c.state, e.cha
 handler(c::Client, e::Union{GuildCreate, GuildUpdate}) = put!(c.state, e.guild)
 handler(c::Client, e::GuildEmojisUpdate) = put!(c.state, e.emojis; guild=e.guild_id)
 handler(c::Client, e::GuildMemberAdd) = put!(c.state, e.member; guild=e.guild_id)
-handler(c::Client, e::GuildMembersChunk) = put!(c.state, e.members; guild=e.guild_id)
+handler(c::Client, e::Union{ThreadCreate, ThreadUpdate}) = put!(c.state, e.channel)
+
+function handler(c::Client, e::GuildMembersChunk)
+    put!(c.state, e.members; guild=e.guild_id)
+    foreach(p -> put!(c.state, p; guild=e.guild_id), coalesce(e.presences, Presence[]))
+end
+
+function handler(c::Client, e::ThreadListSync)
+    # Threads of the synced channels that aren't listed anymore are archived.
+    synced = coalesce(e.channel_ids, nothing)
+    for (id, ch) in collect(c.state.channels)
+        isthread(ch) && ch.guild_id == e.guild_id || continue
+        if synced === nothing || coalesce(ch.parent_id, nothing) in synced
+            delete!(c.state.channels, id)
+        end
+    end
+    put!(c.state, e.threads; guild=e.guild_id)
+end
+
+handler(c::Client, e::ThreadDelete) = delete!(c.state.channels, e.channel.id)
+
+function handler(c::Client, e::GuildStickersUpdate)
+    g = get(c.state.guilds, e.guild_id, nothing)
+    g isa Guild && (c.state.guilds[e.guild_id] = @set g.stickers = e.stickers)
+end
 handler(c::Client, e::Union{MessageCreate, MessageUpdate}) = put!(c.state, e.message)
 handler(c::Client, e::PresenceUpdate) = put!(c.state, e.presence)
 handler(c::Client, e::UserUpdate) = put!(c.state, e.user)
@@ -59,9 +83,8 @@ end
 function handler(c::Client, e::ChannelDelete)
     delete!(c.state.channels, e.channel.id)
 
-    if !ismissing(e.channel.guild_id) && haskey(c.state.guilds, e.channel.guild_id)
-        delete!(c.state.guilds, e.channel.id)
-    end
+    g = ismissing(e.channel.guild_id) ? nothing : get(c.state.guilds, e.channel.guild_id, nothing)
+    g isa Guild && delete!(g.djl_channels, e.channel.id)
 end
 
 function handler(c::Client, e::GuildDelete)
@@ -85,11 +108,11 @@ function handler(c::Client, e::GuildMemberUpdate)
     haskey(c.state.members, e.guild_id) || return
     haskey(c.state.members[e.guild_id], e.user.id) || return
 
+    # Fields that the event doesn't have are kept.
     ms = c.state.members[e.guild_id]
-    m = ms[e.user.id]
-    m = @set m.nick = e.nick
-    m = @set m.roles = e.roles
-    ms[e.user.id] = m
+    fields = filter(f -> f !== :guild_id && hasfield(Member, f), fieldnames(GuildMemberUpdate))
+    kwargs = (f => getfield(e, f) for f in fields if !ismissing(getfield(e, f)))
+    ms[e.user.id] = merge(ms[e.user.id], Member(; kwargs...))
 
     put!(c.state, e.user)
 end
@@ -124,7 +147,7 @@ end
 function handler(c::Client, e::MessageDeleteBulk)
     foreach(id -> delete!(c.state.messages, id), e.ids)
     touch(c.state.channels, e.channel_id)
-    touch(c.state.channels, e.guild_id)
+    touch(c.state.guilds, e.guild_id)
 end
 
 function handler(c::Client, e::MessageReactionAdd)
@@ -141,7 +164,7 @@ function handler(c::Client, e::MessageReactionRemove)
         ismissing(c.state.messages[e.message_id].reactions) && return
 
         rs = c.state.messages[e.message_id].reactions
-        idx = findfirst(r -> r.emoji.name == e.emoji.name, rs)
+        idx = findfirst(r -> sameemoji(r.emoji, e.emoji), rs)
 
         if idx !== nothing
             if rs[idx].count == 1
@@ -171,6 +194,14 @@ function handler(c::Client, e::MessageReactionRemoveAll)
 
     touch(c.state.channels, e.channel_id)
     touch(c.state.guilds, e.guild_id)
+end
+
+function handler(c::Client, e::MessageReactionRemoveEmoji)
+    withsem(c.state.sem) do
+        m = get(c.state.messages, e.message_id, nothing)
+        (m === nothing || ismissing(m.reactions)) && return
+        filter!(r -> !sameemoji(r.emoji, e.emoji), m.reactions)
+    end
 end
 
 function handler(c::Client, e::GuildBanAdd)

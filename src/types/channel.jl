@@ -91,3 +91,8 @@ struct DiscordChannel
     default_forum_layout::Optional{Int}
 end
 @boilerplate DiscordChannel :constructors :docs :lower :merge :mock
+
+# Whether a channel is a thread.
+function isthread(ch::DiscordChannel)
+    return ch.type in (CT_ANNOUNCEMENT_THREAD, CT_PUBLIC_THREAD, CT_PRIVATE_THREAD)
+end
