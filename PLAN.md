@@ -1,6 +1,6 @@
 # Discord.jl → Discord API v10 migration plan
 
-Working branch: `discord-api-v10`. Breaking changes are allowed (target release: `0.2.0`).
+Working branch: `discord-api-v10`. Breaking changes are allowed (target release: `1.0.0`; planned as `0.2.0` until the review).
 Reference: <https://discord.com/developers/docs>
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done
@@ -406,7 +406,7 @@ Of 220 routes usable by bots, 111 were missing; all are covered now, except the 
 - [x] Chris de Graaf removed from the authors (`Project.toml`, docs); still credited in the
       README, and the LICENSE copyright line is unchanged
 - Left to the maintainer: merge `discord-api-v10` into `master`, check that GitHub Pages
-  serves `gh-pages`, tag `v0.2.0`, and maybe register the package in General
+  serves `gh-pages`, tag `v1.0.0`, and register the package in General (see "Release")
 
 ## Review fixes (2026-12-11)
 
@@ -454,3 +454,16 @@ reactions before READY threw (`nothing` checked with `ismissing`); `permissions`
 non-negative `heartbeat_ping`; WebSocket closed when the handshake fails; REST futures always
 resolve (cache read errors, unreadable 429 headers) and odd rate limit headers no longer kill
 a queue. Suite: **735/735** on 1.13.5 and 1.10.14, docs build clean.
+
+## Release
+
+- [x] `compile=true` deprecated (ignored, with a deprecation warning): it ran handlers on mock
+      events, and the help command made a REST call when added
+- [x] Version `1.0.0`; the User-Agent reads it from `Project.toml`
+- [ ] Registration: the name `Discord` is registered in General for
+      `christopher-dG/Discord.jl` (archived; UUID `e67e5439-1494-44b2-b9ab-d191a16377ec`,
+      versions 0.1.0 and 0.1.1). That's a separate rewrite started in 2020, with no history in
+      common with this repo (UUID `fcbf000d-02fd-53f1-af91-d952191673d3`). Plan: take over the
+      name, with Chris de Graaf's agreement (UUID switched to `e67e5439-…`, repo URL changed
+      in General), or else register under another name.
+

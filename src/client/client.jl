@@ -245,8 +245,6 @@ disable_cache!(f::Function, c::Client) = set_cache(f, c, false)
         timeout::Nullable{Period}=nothing,
         until::Function=alwaysfalse,
         wait::Bool=false,
-        compile::Bool=false,
-        kwargs...,
     ) -> Nullable{Vector{Any}}
 
 Add an event handler. `do` syntax is also accepted.
@@ -287,11 +285,9 @@ To collect results from a handler, set the `wait` keyword along with `count`, `t
 `until`. The call will block until the handler expires, at which point the return value of
 each invocation is returned in a `Vector`.
 
-### Forcing Precompilation
-Handler functions are precompiled without running them, but it's not always
-successful, especially if your functions are not type-safe. If the `compile` keyword is
-set, precompilation is forced by running the predicate and handler on a randomized input.
-Any trailing keywords are passed to the constructors of the event and its fields.
+### Precompilation
+Handler, predicate and fallback functions are precompiled when they're added. The `compile`
+keyword, which ran them on a randomized event, is deprecated and ignored.
 
 ## Examples
 Basic "hello world" with explicit event type:
@@ -320,11 +316,6 @@ Aggregating results of a handler:
 ```julia
 handler(::Client, e::MessageCreate) = e.message.content
 msgs = add_handler!(c, handler; count=5, wait=true)
-```
-Forcing precompilation:
-```julia
-handler(::Client, e::MessageDelete) = @show e
-add_handler!(c, handler; compile=true, id=0xff)
 ```
 """
 function add_handler!(c::Client, handler::Function; wait::Bool=false, kwargs...)
@@ -371,19 +362,18 @@ function add_handler!(
         throw(ArgumentError("Can't wait for a handler with no expiry"))
     end
 
+    deprecated_compile(compile, kwargs, :add_handler!)
+
     if T isa Union
         for U in Base.uniontypes(T)
-            add_handler!(
-                c, U, handler;
-                tag, predicate, fallback, priority, count, timeout, until, compile, kwargs...,
-            )
+            add_handler!(c, U, handler; tag, predicate, fallback, priority, count, timeout, until)
         end
         return
     end
 
     col = wait || until !== alwaysfalse
     h = Handler{T}(predicate, handler, fallback, priority, count, timeout, until, col)
-    puthandler!(c, h, tag, compile; kwargs...)
+    puthandler!(c, h, tag)
 
     wait || return nothing
     vals = take!(h)
@@ -532,7 +522,7 @@ function set_cache(f::Function, c::Client, use_cache::Bool)
 end
 
 # Add a handler to the client.
-function puthandler!(c::Client, h::AbstractHandler, tag::Symbol, force::Bool; kwargs...)
+function puthandler!(c::Client, h::AbstractHandler, tag::Symbol)
     T = eltype(h)
 
     if !hasmethod(handler(h), (Client, T))
@@ -548,9 +538,9 @@ function puthandler!(c::Client, h::AbstractHandler, tag::Symbol, force::Bool; kw
         throw(ArgumentError("Can't add a handler that's already expired"))
     end
 
-    compile(predicate(h), force; kwargs...)
-    compile(handler(h), force; kwargs...)
-    foreach(r -> compile(fallback(h, r), force; kwargs...), instances(FallbackReason))
+    compile(predicate(h))
+    compile(handler(h))
+    foreach(r -> compile(fallback(h, r)), instances(FallbackReason))
 
     if haskey(c.handlers, T)
         c.handlers[T][tag] = h

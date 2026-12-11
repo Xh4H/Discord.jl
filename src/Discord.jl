@@ -10,7 +10,8 @@ using JSON: json
 using LRUCache
 using Setfield
 
-const DISCORD_JL_VERSION = v"0.2.0-DEV"
+# From Project.toml.
+const DISCORD_JL_VERSION = pkgversion(@__MODULE__)
 const DISCORD_JL_URL = "https://github.com/Xh4H/Discord.jl"
 const API_VERSION = 10
 const DISCORD_API = "https://discord.com/api"
@@ -28,12 +29,23 @@ donothing(args...; kwargs...) = nothing
 alwaystrue(args...; kwargs...) = true
 alwaysfalse(args...; kwargs...) = false
 
-# Precompile all methods of a function, running it if force is set.
-function compile(f::Function, force::Bool; kwargs...)
+# Precompile all methods of a function.
+function compile(f::Function)
     for m in methods(f)
-        types = Tuple(m.sig.types[2:end])
-        precompile(f, types)
-        force && try f(mock.(types; kwargs...)...) catch end
+        precompile(f, Tuple(m.sig.types[2:end]))
+    end
+end
+
+# The `compile` keyword of add_handler! and add_command! ran handlers on mock events, with
+# the other keywords passed to the mocks' constructors. That could have side effects (such as
+# REST calls), so it's deprecated, and ignored.
+function deprecated_compile(compile::Bool, kwargs, f::Symbol)
+    if compile || !isempty(kwargs)
+        extra = isempty(kwargs) ? "" : " (as are the keywords $(join(keys(kwargs), ", ")))"
+        Base.depwarn(string(
+            "The `compile` keyword of `$f` is deprecated and ignored$extra: handlers are ",
+            "no longer run on mock events. They are still precompiled.",
+        ), f)
     end
 end
 

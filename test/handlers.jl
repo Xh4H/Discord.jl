@@ -82,6 +82,17 @@ end
         @test_throws ArgumentError add_handler!(c, Ready, f; timeout=Day(-1))
     end
 
+    @testset "Deprecated compile keyword" begin
+        # Handlers are no longer run on mock events.
+        ran = Ref(false)
+        @test_deprecated add_handler!(c, TestEvent, (c, e) -> ran[] = true; compile=true, tag=:dep)
+        @test_deprecated add_command!(c, :dep, (c, m) -> ran[] = true; compile=true, content="!dep")
+        @test !ran[]
+        @test haskey(c.handlers[TestEvent], :dep)
+        delete_handler!(c, TestEvent, :dep)
+        delete_command!(c, :dep)
+    end
+
     @testset "Predicate functions" begin
         empty!(c.handlers)
 

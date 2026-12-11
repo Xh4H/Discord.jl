@@ -226,8 +226,6 @@ end
         priority::Int=$DEFAULT_PRIORITY,
         count::Nullable{Int}=nothing,
         timeout::Nullable{Period}=nothing,
-        compile::Bool=false,
-        kwargs...,
     )
 
 Add a text command handler. `do` syntax is also accepted.
@@ -315,6 +313,7 @@ function add_command!(
     kwargs...,
 )
     warn_message_content(c)
+    deprecated_compile(compile, kwargs, :add_command!)
     cmd = Command(;
         name=name, handler=handler, help=help, parsers=parsers, separator=separator,
         pattern=pattern, allowed=allowed, permissions=permissions,
@@ -322,7 +321,7 @@ function add_command!(
         fallback_parsers=fallback_parsers, fallback_allowed=fallback_allowed,
         fallback_permissions=fallback_permissions, fallback_cooldown=fallback_cooldown,
     )
-    puthandler!(c, cmd, name, compile; message=mock(Message; kwargs...))
+    puthandler!(c, cmd, name)
 end
 function add_command!(handler::Function, c::Client, name::Symbol; kwargs...)
     add_command!(c, name, handler; kwargs...)
@@ -359,15 +358,16 @@ function warn_message_content(c::Client)
 end
 
 """
-    add_command!(c::Client, m::Module; compile::Bool=false, kwargs...)
+    add_command!(c::Client, m::Module)
 
 Add all of the bot commands defined in a module. To set up commands to be included, see
 [`@command`](@ref).
 """
 function add_command!(c::Client, m::Module; compile::Bool=false, kwargs...)
     warn_message_content(c)
+    deprecated_compile(compile, kwargs, :add_command!)
     for cmd in filter(cmd -> cmd isa Command, map(n -> getfield(m, n), names(m; all=true)))
-        puthandler!(c, cmd, cmd.name, compile; kwargs...)
+        puthandler!(c, cmd, cmd.name)
     end
 end
 
@@ -433,7 +433,6 @@ function add_help!(
     add_command!(
         c, :help, handler;
         parsers=[Splat(separator)], pattern=pattern, help=help, priority=typemax(Int),
-        compile=true, content=prefix(c) * "help",
     )
 end
 

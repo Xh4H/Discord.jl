@@ -1,10 +1,11 @@
 # Changelog
 
-## 0.2.0
+## 1.0.0
 
 Discord.jl is updated to version 10 of the Discord API, the only one Discord supports, and
 to current Julia. This release has many breaking changes: the API it was written for (v6)
-no longer exists, and neither do many of its endpoints, fields and events.
+no longer exists, and neither do many of its endpoints, fields and events. It follows
+0.1.x: there was no 0.2 release.
 
 ### Requirements
 
@@ -136,6 +137,13 @@ no longer exists, and neither do many of its endpoints, fields and events.
   `Dict{Nullable{Snowflake}, Response{Vector{ApplicationCommand}}}`.
 - `get_guild_member` (and `retrieve(c, Member, ...)`) is served from the cache when it can.
 
+### Deprecated
+
+- The `compile` keyword of `add_handler!` and `add_command!`, and the keywords it passed to
+  mock events, are ignored, with a deprecation warning. Forced compilation ran handlers on
+  randomized events, which could have side effects: the help command made a REST call when
+  it was added. Handlers are still precompiled, without being run.
+
 ### Fixed
 
 - `create_channel_invite` never sent its options; `create_guild_ban` and
@@ -165,7 +173,6 @@ no longer exists, and neither do many of its endpoints, fields and events.
 - Type docstrings showed as `Base.Docs.DocStr(...)` in the REPL on Julia 1.11+.
 - `split_message` took minutes on long texts (it's linear now) and its doc examples didn't
   match its output.
-- Many more, found by testing against the documentation's examples and a live bot.
 - Every `GuildUpdate` emptied the cached guild's channels and members.
 - Messages cached with `CacheTTL` (the default for messages) and command cooldowns were
   never purged once expired, so they grew for as long as the bot ran.
@@ -179,3 +186,4 @@ no longer exists, and neither do many of its endpoints, fields and events.
 - A failed handshake left its WebSocket open (for every reconnection attempt).
 - A REST call could wait forever if reading the cache threw, or if a rate limit response had
   headers that couldn't be read; such headers also stopped the route's queue for good.
+- Many more, found by testing against the documentation's examples and a live bot.

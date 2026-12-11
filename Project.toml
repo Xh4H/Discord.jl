@@ -1,6 +1,6 @@
 name = "Discord"
 uuid = "fcbf000d-02fd-53f1-af91-d952191673d3"
-version = "0.2.0"
+version = "1.0.0"
 authors = ["Xh4H <sindur.esl@gmail.com>"]
 
 [deps]
