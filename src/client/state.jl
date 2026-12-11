@@ -208,6 +208,10 @@ Base.put!(s::State, val; kwargs...) = val
 Base.put!(s::State, g::UnavailableGuild; kwargs...) = insert_or_update!(s.guilds, g)
 Base.put!(s::State, ms::Vector{Member}; kwargs...) = map(m -> put!(s, m; kwargs...), ms)
 Base.put!(s::State, u::User; kwargs...) = insert_or_update!(s.users, u)
+function Base.put!(s::State, l::ThreadList; kwargs...)
+    put!(s, l.threads; kwargs...)
+    return l
+end
 
 function Base.put!(s::State, m::Message; kwargs...)
     if ismissing(m.guild_id) && haskey(s.channels, m.channel_id)

@@ -15,9 +15,9 @@ retrieve(
 
 update(c::Client, m::Message; kwargs...) = edit_message(c, m.channel_id, m.id; kwargs...)
 
-delete(c::Client, m::Message; pinned::Bool=false) = if pinned
-        delete_pinned_channel_message(c, m.channel_id, m.id)
+delete(c::Client, m::Message; pinned::Bool=false, kwargs...) = if pinned
+        unpin_message(c, m.channel_id, m.id; kwargs...)
     else
-        delete_message(c, m.channel_id, m.id)
+        delete_message(c, m.channel_id, m.id; kwargs...)
     end
-delete(c::Client, ms::Vector{Message}) = bulk_delete_messages(c, ms[1].channel_id; messages = map(m -> m.id, ms))
+delete(c::Client, ms::Vector{Message}; kwargs...) = bulk_delete_messages(c, ms[1].channel_id; messages = map(m -> m.id, ms), kwargs...)

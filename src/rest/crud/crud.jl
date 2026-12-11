@@ -104,6 +104,7 @@ include("role.jl")
 include("user.jl")
 include("voice_region.jl")
 include("webhook.jl")
+include("resources.jl")
 
 #=
 Functions not covered here:
@@ -115,7 +116,6 @@ Functions not covered here:
 - modify_guild_role_positions
 - get_guild_prune_count
 - begin_guild_prune
-- sync_guild_integration (combine with update?)
 - get_guild_vanity_url
 - get_guild_widget_image
 - leave_guild (combine with delete?)

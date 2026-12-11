@@ -82,9 +82,12 @@ const EVENTS_FIRED = Dict(
         (r"^/channels/\d+/pins/\d+$", MessageUpdate),
         (r"^/channels/\d+/recipients/\d+$", ChannelUpdate),  # Untested.
         (r"^/guilds/\d+/emojis/\d+$", GuildEmojisUpdate),
-        (r"^/guilds/\d+$", GuildDelete),
+        (r"^/channels/\d+/messages/pins/\d+$", ChannelPinsUpdate),
+        (r"^/channels/\d+/messages/pins/\d+$", MessageUpdate),
+        (r"^/channels/\d+/messages/\d+/reactions/[^/]+$", MessageReactionRemoveEmoji),
+        (r"^/guilds/\d+/stickers/\d+$", GuildStickersUpdate),
         (r"^/guilds/\d+/members/\d+/roles/\d+$", GuildMemberUpdate),
-        (r"^/guilds/\d+/members/\d+/$", GuildMemberRemove),
+        (r"^/guilds/\d+/members/\d+$", GuildMemberRemove),
         (r"^/guilds/\d+/bans/\d+$", GuildBanRemove),
         (r"^/guilds/\d+/roles/\d+$", GuildRoleDelete),
         (r"^/guilds/\d+/integrations$", GuildIntegrationsUpdate),
@@ -97,7 +100,10 @@ const EVENTS_FIRED = Dict(
         (r"^/channels/\d+/messages$", MessageCreate),
         (r"^/channels/\d+/typing$", TypingStart),
         (r"^/guilds/\d+/emojis$", GuildEmojisUpdate),
-        (r"^/guilds$", GuildCreate),
+        (r"^/channels/\d+/threads$", ThreadCreate),
+        (r"^/channels/\d+/messages/\d+/threads$", ThreadCreate),
+        (r"^/guilds/\d+/stickers$", GuildStickersUpdate),
+        (r"^/guilds/\d+/bulk-ban$", GuildBanAdd),
         (r"^/guilds/\d+/channels$", ChannelCreate),
         (r"^/guilds/\d+/roles$", GuildRoleCreate),
         (r"^/guilds/\d+/prune$", GuildMemberRemove),
@@ -115,6 +121,8 @@ const EVENTS_FIRED = Dict(
         (r"^/guilds/\d+/members/\d+$", GuildMemberAdd),
         (r"^/guilds/\d+/members/\d+/roles/\d+$", GuildMemberUpdate),
         (r"^/guilds/\d+/bans/\d+$", GuildBanAdd),
+        (r"^/channels/\d+/messages/pins/\d+$", ChannelPinsUpdate),
+        (r"^/channels/\d+/messages/pins/\d+$", MessageUpdate),
     ],
     :PATCH => [
         (r"^/channels/\d+$", ChannelUpdate),
@@ -124,6 +132,8 @@ const EVENTS_FIRED = Dict(
         (r"^/guilds/\d+/channels$", ChannelUpdate),
         (r"^/guilds/\d+/members/\d+$", GuildMemberUpdate),
         (r"^/guilds/\d+/members/@me/nick$", GuildMemberUpdate),
+        (r"^/guilds/\d+/members/@me$", GuildMemberUpdate),
+        (r"^/guilds/\d+/stickers/\d+$", GuildStickersUpdate),
         (r"^/guilds/\d+/roles$", GuildRoleUpdate),
         (r"^/guilds/\d+/roles/\d+$", GuildRoleUpdate),
         (r"^/guilds/\d+/integrations$", GuildIntegrationsUpdate),
@@ -166,16 +176,19 @@ struct Response{T}
     exception::Nullable{Exception}
 end
 
-# HTTP response with body (maybe).
-function Response{T}(c::Client, r::HTTP.Response) where T
+# HTTP response with body (maybe). Wrapped values, e.g. `{"users": [...]}`, are unwrapped.
+function Response{T}(c::Client, r::HTTP.Response; unwrap::Nullable{Symbol}=nothing) where T
     r.status >= 300 && return Response{T}(nothing, false, r, DiscordError(r))
     (r.status == 204 || T === Nothing) && return Response{T}(nothing, true, r, nothing)
 
     data = if startswith(HTTP.header(r, "Content-Type"), "application/json")
-        JSON.parse(String(copy(r.body)); dicttype=Dict{Symbol, Any})
+        JSON.parse(bodytext(r); dicttype=Dict{Symbol, Any})
+    elseif T <: AbstractString || startswith(HTTP.header(r, "Content-Type"), "text/")
+        bodytext(r)
     else
         copy(r.body)
     end
+    unwrap === nothing || (data = data[unwrap])
 
     val, e = tryparse(c, T, data)
     return Response{T}(val, e === nothing, r, e)
@@ -200,9 +213,12 @@ function Response{T}(
     cachetest::Function=alwaystrue;
     headers=Dict(),
     body=HTTP.nobody,
+    unwrap::Nullable{Symbol}=nothing,
     kwargs...
 ) where T
     f = Future()
+    # Prepared now, so that errors such as a missing file are thrown to the caller.
+    args = request_args(c, method, endpoint; headers=headers, body=body, kwargs...)
 
     @async begin
         kws = (
@@ -228,19 +244,6 @@ function Response{T}(
             end
         end
 
-        # Prepare the request.
-        url = "$DISCORD_API/v$(c.version)$endpoint"
-        isempty(kwargs) || (url *= "?" * HTTP.escapeuri(kwargs))
-        headers = merge(Dict(
-            "User-Agent" => USER_AGENT,
-            "Content-Type" => "application/json",
-            "Authorization" => c.token,
-        ), Dict(headers))
-        args = [method, url, headers]
-        if get(SHOULD_SEND, method, false)
-            push!(args, headers["Content-Type"] == "application/json" ? json(body) : body)
-        end
-
         # Queue a job to be run within the rate-limiting constraints.
         enqueue!(c.limiter, method, endpoint) do
             http_r = nothing
@@ -251,7 +254,7 @@ function Response{T}(
                 # Retries are disabled: rate limits (429) are handled by our own limiter.
                 http_r = HTTP.request(args...; status_exception=false, retries=0)
                 http_r.status == 429 && return http_r
-                r = Response{T}(c, http_r)
+                r = Response{T}(c, http_r; unwrap=unwrap)
 
                 if r.ok && r.val !== nothing && should_put(c, method, endpoint)
                     # Cache the value, and also replace any missing data
@@ -274,6 +277,44 @@ function Response{T}(
     return f
 end
 
+# The arguments of an HTTP request: method, URL, headers, and the body if there is one.
+# Keywords are query parameters, except `reason`, the audit log reason, which is a header.
+# Files in a JSON body (`files`) make a multipart body.
+function request_args(
+    c::Client,
+    method::Symbol,
+    endpoint::AbstractString;
+    headers=Dict(),
+    body=HTTP.nobody,
+    kwargs...
+)
+    headers = merge(Dict(
+        "User-Agent" => USER_AGENT,
+        "Content-Type" => "application/json",
+        "Authorization" => c.token,
+    ), Dict(headers))
+    kwargs = Dict{Symbol, Any}(kwargs)
+    reason = pop!(kwargs, :reason, nothing)
+    if body isa AbstractDict || body isa NamedTuple
+        body = lowerdates(Dict{Symbol, Any}(pairs(body)))
+        reason = something(reason, pop!(body, :reason, nothing), Some(nothing))
+        files = pop!(body, :files, pop!(body, :file, nothing))
+        if files !== nothing
+            headers["Content-Type"], body = multipart(body, files)
+        end
+    end
+    reason === nothing || (headers["X-Audit-Log-Reason"] = HTTP.escapeuri(reason))
+
+    url = "$DISCORD_API/v$(c.version)$endpoint"
+    query = Dict(k => queryvalue(v) for (k, v) in kwargs if v !== nothing)
+    isempty(query) || (url *= "?" * HTTP.escapeuri(query))
+    args = Any[method, url, headers]
+    if get(SHOULD_SEND, method, false)
+        push!(args, headers["Content-Type"] == "application/json" ? json(body) : body)
+    end
+    return args
+end
+
 Base.eltype(::Response{T}) where T = T
 Base.eltype(::Type{Response{T}}) where T = T
 
@@ -286,6 +327,85 @@ discards context that can be useful for debugging, such as HTTP responses and ca
 exceptions.
 """
 fetchval(f::Future) = fetch(f).val
+
+# Send dates as ISO 8601 timestamps in UTC, in nested values too.
+lowerdates(x) = x
+lowerdates(x::DateTime) = lowered(x)
+lowerdates(x::AbstractVector) = map(lowerdates, x)
+lowerdates(d::AbstractDict) = Dict{Symbol, Any}(Symbol(k) => lowerdates(v) for (k, v) in d)
+
+# Query strings: dates as timestamps, and lists of IDs separated with commas.
+function queryvalue(x)
+    x isa DateTime && return lowered(x)
+    x isa AbstractVector && return join(x, ",")
+    return x
+end
+
+# A file to upload: a path, `filename => content` (an `IO`, bytes or a string), or an
+# `IOStream` (for compatibility). Returns the file name and its contents.
+function fileparts(f::AbstractString)
+    isfile(f) || throw(ArgumentError("File not found: $f"))
+    return basename(f), read(f)
+end
+function fileparts(f::Pair)
+    content = last(f)
+    bytes = if content isa IO
+        read(content)
+    elseif content isa AbstractString
+        Vector{UInt8}(codeunits(content))
+    else
+        Vector{UInt8}(content)
+    end
+    return string(first(f)), bytes
+end
+function fileparts(f::IOStream)
+    m = match(r"^<file (.*)>$", f.name)
+    return basename(m === nothing ? "file" : m.captures[1]), read(f)
+end
+
+const MIME_TYPES = Dict(
+    "png" => "image/png", "jpg" => "image/jpeg", "jpeg" => "image/jpeg",
+    "gif" => "image/gif", "webp" => "image/webp", "avif" => "image/avif",
+    "svg" => "image/svg+xml", "mp4" => "video/mp4", "webm" => "video/webm",
+    "mov" => "video/quicktime", "mp3" => "audio/mpeg", "ogg" => "audio/ogg",
+    "wav" => "audio/wav", "txt" => "text/plain", "md" => "text/markdown",
+    "csv" => "text/csv", "json" => "application/json", "pdf" => "application/pdf",
+    "zip" => "application/zip", "jl" => "text/plain",
+)
+mimetype(name::AbstractString) = get(MIME_TYPES, lowercase(lstrip(last(splitext(name)), '.')), "application/octet-stream")
+
+# Build a multipart body: the JSON body in `payload_json`, and each file in `files[n]`.
+# Each file gets an entry in `attachments`, merged with an entry of the same ID if there is
+# one (e.g. for a description). Attachments are listed in `data` for interaction responses,
+# and in `message` for forum posts. Returns the content type and the body, as bytes so that
+# a request can be retried.
+function multipart(body::Dict{Symbol, Any}, files)
+    files = files isa AbstractVector ? files : [files]
+    target = if get(body, :data, nothing) isa AbstractDict
+        body[:data] = Dict{Symbol, Any}(pairs(body[:data]))
+    elseif get(body, :message, nothing) isa AbstractDict
+        body[:message] = Dict{Symbol, Any}(pairs(body[:message]))
+    else
+        body
+    end
+    attachments = Any[Dict{Symbol, Any}(pairs(a)) for a in get(target, :attachments, [])]
+    parts = Pair{String, Any}[]
+    for (i, f) in enumerate(files)
+        id = i - 1
+        name, bytes = fileparts(f)
+        idx = findfirst(a -> get(a, :id, nothing) == id, attachments)
+        if idx === nothing
+            push!(attachments, Dict{Symbol, Any}(:id => id, :filename => name))
+        else
+            attachments[idx][:filename] = get(attachments[idx], :filename, name)
+        end
+        push!(parts, "files[$id]" => HTTP.Multipart(name, IOBuffer(bytes), mimetype(name)))
+    end
+    target[:attachments] = attachments
+    json_part = HTTP.Multipart(nothing, IOBuffer(json(body)), "application/json")
+    form = HTTP.Form(Pair{String, Any}["payload_json" => json_part, parts...])
+    return HTTP.content_type(form), read(form)
+end
 
 # Capture an ID from a string.
 function cap(path::AbstractString, s::AbstractString)

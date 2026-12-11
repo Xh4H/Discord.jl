@@ -8,5 +8,5 @@ retrieve(c::Client, ::Type{Webhook}, webhook::Integer, token::AbstractString) = 
 update(c::Client, w::Webhook; kwargs...) = modify_webhook(c, w.id; kwargs...)
 update(c::Client, w::Webhook, token::AbstractString; kwargs...) = modify_webhook_with_token(c, w.id, token; kwargs...)
 
-delete(c::Client, w::Webhook) = delete_webhook(c, w.id)
-delete(c::Client, w::Webhook, token::AbstractString) = delete_webhook_with_token(c, w.id, token)
+delete(c::Client, w::Webhook; kwargs...) = delete_webhook(c, w.id; kwargs...)
+delete(c::Client, w::Webhook, token::AbstractString; kwargs...) = delete_webhook_with_token(c, w.id, token; kwargs...)

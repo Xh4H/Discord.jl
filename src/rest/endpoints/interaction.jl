@@ -15,11 +15,13 @@ export create_interaction_response,
         type::InteractionCallbackType,
         data=missing,
         with_response::Bool=false,
+        files=nothing,
     ) -> Nothing (or Dict{Symbol, Any} with `with_response=true`)
 
 Respond to an [`Interaction`](@ref), within 3 seconds of receiving it. `data` depends on
 `type`: message fields for messages, `choices` for autocomplete, or `custom_id`, `title` and
-`components` for modals. The helpers [`respond`](@ref), [`defer`](@ref),
+`components` for modals. Files are uploaded with `files` (in `data` or as a keyword), as with
+[`create_message`](@ref). The helpers [`respond`](@ref), [`defer`](@ref),
 [`update_message`](@ref), [`show_modal`](@ref) and [`autocomplete`](@ref) are easier to use.
 More details [here](https://discord.com/developers/docs/interactions/receiving-and-responding#create-interaction-response).
 """
@@ -30,9 +32,16 @@ function create_interaction_response(
     type::InteractionCallbackType,
     data=missing,
     with_response::Bool=false,
+    files=nothing,
 )
     body = Dict{Symbol, Any}(:type => type)
-    ismissing(data) || (body[:data] = data)
+    if !ismissing(data)
+        # Files are uploaded with the response, and listed in its data.
+        data = Dict{Symbol, Any}(pairs(data))
+        files = something(pop!(data, :files, nothing), Some(files))
+        body[:data] = data
+    end
+    files === nothing || (body[:files] = files)
     endpoint = "/interactions/$interaction/$token/callback"
     return if with_response
         Response{Dict{Symbol, Any}}(c, :POST, endpoint; body=body, with_response=true)

@@ -1,5 +1,6 @@
 module Discord
 
+using Base64
 using Dates
 using Distributed
 using HTTP

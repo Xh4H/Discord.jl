@@ -5,4 +5,4 @@ retrieve(c::Client, ::Type{Emoji}, g::AbstractGuild) = list_guild_emojis(c, g.id
 
 update(c::Client, e::Emoji, g::AbstractGuild; kwargs...) = modify_guild_emoji(c, g.id, e.id; kwargs...)
 
-delete(c::Client, e::Emoji, g::AbstractGuild) = delete_guild_emoji(c, g.id, e.id)
+delete(c::Client, e::Emoji, g::AbstractGuild; kwargs...) = delete_guild_emoji(c, g.id, e.id; kwargs...)

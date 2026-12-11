@@ -15,7 +15,7 @@ export create_webhook,
     create_webhook(c::Client, channel::Integer; kwargs...) -> Webhook
 
 Create a [`Webhook`](@ref) in a [`DiscordChannel`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/webhook#create-webhook).
+More details [here](https://discord.com/developers/docs/resources/webhook#create-webhook).
 """
 create_webhook(c::Client, channel::Integer; kwargs...) = Response{Webhook}(c, :POST, "/channels/$channel/webhooks"; body = kwargs)
 
@@ -51,7 +51,7 @@ get_webhook_with_token(c::Client, webhook::Integer, token::AbstractString) = Res
     modify_webhook(c::Client, webhook::Integer; kwargs...) -> Webhook
 
 Modify a [`Webhook`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/webhook#modify-webhook).
+More details [here](https://discord.com/developers/docs/resources/webhook#modify-webhook).
 """
 modify_webhook(c::Client, webhook::Integer; kwargs...) = Response{Webhook}(c, :PATCH, "/webhooks/$webhook"; body = kwargs)
 
@@ -64,7 +64,7 @@ modify_webhook(c::Client, webhook::Integer; kwargs...) = Response{Webhook}(c, :P
     ) -> Webhook
 
 Modify a [`Webhook`](@ref) with a token.
-More details [here](https://discordapp.com/developers/docs/resources/webhook#modify-webhook).
+More details [here](https://discord.com/developers/docs/resources/webhook#modify-webhook).
 """
 modify_webhook_with_token(
     c::Client,
@@ -78,14 +78,14 @@ modify_webhook_with_token(
 
 Delete a [`Webhook`](@ref).
 """
-delete_webhook(c::Client, webhook::Integer) = Response(c, :DELETE, "/webhooks/$webhook")
+delete_webhook(c::Client, webhook::Integer; kwargs...) = Response(c, :DELETE, "/webhooks/$webhook"; kwargs...)
 
 """
     delete_webhook_with_token(c::Client, webhook::Integer, token::AbstractString)
 
 Delete a [`Webhook`](@ref) with a token.
 """
-delete_webhook_with_token(c::Client, webhook::Integer, token::AbstractString) = Response(c, :DELETE, "/webhooks/$webhook/$token")
+delete_webhook_with_token(c::Client, webhook::Integer, token::AbstractString; kwargs...) = Response(c, :DELETE, "/webhooks/$webhook/$token"; kwargs...)
 
 """
     execute_webhook(
@@ -97,7 +97,7 @@ delete_webhook_with_token(c::Client, webhook::Integer, token::AbstractString) = 
     ) -> Message
 
 Execute a [`Webhook`](@ref). If `wait` is not set, no [`Message`](@ref) is returned.
-More details [here](https://discordapp.com/developers/docs/resources/webhook#execute-webhook).
+More details [here](https://discord.com/developers/docs/resources/webhook#execute-webhook).
 """
 execute_webhook(
     c::Client,
@@ -117,7 +117,7 @@ execute_webhook(
     )
 
 Execute a Slack [`Webhook`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/webhook#execute-slackcompatible-webhook).
+More details [here](https://discord.com/developers/docs/resources/webhook#execute-slackcompatible-webhook).
 """
 execute_slack_compatible_webhook(
     c::Client,
@@ -143,7 +143,7 @@ execute_slack_compatible_webhook(
     )
 
 Execute a Github [`Webhook`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/webhook#execute-githubcompatible-webhook).
+More details [here](https://discord.com/developers/docs/resources/webhook#execute-githubcompatible-webhook).
 """
 execute_github_compatible_webhook(
     c::Client,

@@ -8,6 +8,7 @@ export Permissions,
     plaintext,
     heartbeat_ping,
     upload_file,
+    data_uri,
     set_game,
     @fetch,
     @fetchval,
@@ -192,27 +193,43 @@ end
         m::Message,
         content::Union{AbstractString, AbstractDict, NamedTuple, Embed};
         at::Bool=false,
+        reference::Bool=true,
+        kwargs...,
     ) -> Future{Response}
 
-Reply (send a message to the same [`DiscordChannel`](@ref)) to a [`Message`](@ref).
-If `at` is set, then the message is prefixed with the sender's mention.
+Reply to a [`Message`](@ref), with some text or an embed. The reply is linked to the message
+(Discord shows it as a reply, and pings its author unless `allowed_mentions` says
+otherwise), unless `reference` is `false`. If `at` is set, the reply starts with a mention of
+the author. Other keywords are passed to [`create_message`](@ref), e.g. `files` or
+`components`.
 """
-function reply(c::Client, m::Message, content::AbstractString; at::Bool=false)
+function reply(
+    c::Client,
+    m::Message,
+    content::AbstractString;
+    at::Bool=false,
+    reference::Bool=true,
+    kwargs...,
+)
     at && !ismissing(m.author) && (content = string(m.author, " ", content))
-    return create_message(c, m.channel_id; content=content)
+    return create_message(c, m.channel_id; content=content, replyto(m, reference)..., kwargs...)
 end
-
 function reply(
     c::Client,
     m::Message,
     embed::Union{AbstractDict, NamedTuple, Embed};
     at::Bool=false,
+    reference::Bool=true,
+    kwargs...,
 )
-    return if at && !ismissing(m.author)
-        create_message(c, m.channel_id; content=string(m.author), embeds=[embed])
-    else
-        create_message(c, m.channel_id; embeds=[embed])
-    end
+    mention = at && !ismissing(m.author) ? (; content=string(m.author)) : (;)
+    return create_message(c, m.channel_id; mention..., embeds=[embed], replyto(m, reference)..., kwargs...)
+end
+
+# The reference of a reply: if the message is gone, the reply is sent anyway.
+function replyto(m::Message, reference::Bool)
+    reference || return (;)
+    return (; message_reference=Dict(:message_id => string(m.id), :fail_if_not_exists => false))
 end
 
 """
@@ -414,6 +431,21 @@ function heartbeat_ping(c::Client)
     isopen(c) || return nothing
     zero = DateTime(0)
     return c.last_hb == zero || c.last_ack == zero ? nothing : c.last_ack - c.last_hb
+end
+
+"""
+    data_uri(path::AbstractString) -> String
+    data_uri(content, mime::AbstractString) -> String
+
+Encode a file as a data URI, for images and sounds sent in JSON bodies, e.g. the `image` of
+[`create_guild_emoji`](@ref), the `avatar` of [`modify_current_user`](@ref) or the `sound` of
+[`create_guild_soundboard_sound`](@ref). The MIME type of a path is guessed from its
+extension. `content` is bytes or an `IO`.
+"""
+data_uri(path::AbstractString) = data_uri(read(path), mimetype(path))
+data_uri(io::IO, mime::AbstractString) = data_uri(read(io), mime)
+function data_uri(bytes::AbstractVector{UInt8}, mime::AbstractString)
+    return "data:$mime;base64,$(base64encode(bytes))"
 end
 
 """

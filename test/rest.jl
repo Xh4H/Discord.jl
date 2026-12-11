@@ -18,7 +18,7 @@
 
     @testset "CRUD" begin
         # This API should behave just like the direct endpoint wrappers.
-        f = create(c, Guild; name="foo")
+        f = retrieve(c, Guild, 123)
         @test f isa Future
         r = fetch(f)
         @test r isa Response{Guild}

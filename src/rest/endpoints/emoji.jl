@@ -22,7 +22,7 @@ get_guild_emoji(c::Client, guild::Integer, emoji::Integer) = Response{Emoji}(c, 
     create_guild_emoji(c::Client, guild::Integer; kwargs...) -> Emoji
 
 Create an [`Emoji`](@ref) in a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/emoji#create-guild-emoji).
+More details [here](https://discord.com/developers/docs/resources/emoji#create-guild-emoji).
 """
 create_guild_emoji(c::Client, guild::Integer; kwargs...) = Response{Emoji}(c, :POST, "/guilds/$guild/emojis"; body = kwargs)
 
@@ -30,7 +30,7 @@ create_guild_emoji(c::Client, guild::Integer; kwargs...) = Response{Emoji}(c, :P
     modify_guild_emoji(c::Client, guild::Integer, emoji::Integer; kwargs...) -> Emoji
 
 Edit an [`Emoji`](@ref) in a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/emoji#modify-guild-emoji).
+More details [here](https://discord.com/developers/docs/resources/emoji#modify-guild-emoji).
 """
 modify_guild_emoji(c::Client, guild::Integer, emoji::Integer; kwargs...) = Response{Emoji}(c, :PATCH, "/guilds/$guild/emojis/$emoji"; body = kwargs)
 
@@ -39,4 +39,4 @@ modify_guild_emoji(c::Client, guild::Integer, emoji::Integer; kwargs...) = Respo
 
 Delete an [`Emoji`](@ref) from a [`Guild`](@ref).
 """
-delete_guild_emoji(c::Client, guild::Integer, emoji::Integer) = Response(c, :DELETE, "/guilds/$guild/emojis/$emoji")
+delete_guild_emoji(c::Client, guild::Integer, emoji::Integer; kwargs...) = Response(c, :DELETE, "/guilds/$guild/emojis/$emoji"; kwargs...)

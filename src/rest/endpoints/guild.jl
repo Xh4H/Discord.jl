@@ -1,7 +1,5 @@
-export create_guild,
-    get_guild,
+export get_guild,
     modify_guild,
-    delete_guild,
     get_guild_channels,
     create_guild_channel,
     modify_guild_channel_positions,
@@ -27,44 +25,42 @@ export create_guild,
     get_guild_voice_regions,
     get_guild_invites,
     get_guild_integrations,
-    create_guild_integration,
-    modify_guild_integration,
     delete_guild_integration,
-    sync_guild_integration,
     get_guild_widget_settings,
     modify_guild_widget,
     get_vanity_url,
-    get_guild_widget_image
-
-"""
-    create_guild(c::Client; kwargs...) -> Guild
-
-Create a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#create-guild).
-"""
-create_guild(c::Client; kwargs...) = Response{Guild}(c, :POST, "/guilds"; body = kwargs)
+    get_guild_widget_image,
+    get_guild_widget,
+    get_guild_preview,
+    list_active_guild_threads,
+    search_guild_members,
+    modify_current_member,
+    bulk_guild_ban,
+    get_guild_role,
+    get_guild_role_member_counts,
+    get_guild_member_permissions,
+    get_guild_role_permissions,
+    get_guild_welcome_screen,
+    modify_guild_welcome_screen,
+    get_guild_onboarding,
+    modify_guild_onboarding,
+    modify_guild_incident_actions,
+    search_guild_messages
 
 """
     get_guild(c::Client, guild::Integer) -> Guild
 
 Get a [`Guild`](@ref).
 """
-get_guild(c::Client, guild::Integer) = Response{Guild}(c, :GET, "/guilds/$guild")
+get_guild(c::Client, guild::Integer; kwargs...) = Response{Guild}(c, :GET, "/guilds/$guild"; kwargs...)
 
 """
     modify_guild(c::Client, guild::Integer; kwargs...) -> Guild
 
 Edit a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#modify-guild).
+More details [here](https://discord.com/developers/docs/resources/guild#modify-guild).
 """
 modify_guild(c::Client, guild::Integer; kwargs...) = Response{Guild}(c, :PATCH, "/guilds/$guild"; body = kwargs)
-
-"""
-    delete_guild(c::Client, guild::Integer)
-
-Delete a [`Guild`](@ref).
-"""
-delete_guild(c::Client, guild::Integer) = Response(c, :DELETE, "/guilds/$guild")
 
 """
     get_guild_channels(c::Client, guild::Integer) -> Vector{DiscordChannel}
@@ -77,7 +73,7 @@ get_guild_channels(c::Client, guild::Integer) = Response{Vector{DiscordChannel}}
     create_guild_channel(c::Client, guild::Integer; kwargs...) -> DiscordChannel
 
 Create a [`DiscordChannel`](@ref) in a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#create-guild-channel).
+More details [here](https://discord.com/developers/docs/resources/guild#create-guild-channel).
 """
 create_guild_channel(c::Client, guild::Integer; kwargs...) = Response{DiscordChannel}(c, :POST, "/guilds/$guild/channels"; body = kwargs)
 
@@ -85,7 +81,7 @@ create_guild_channel(c::Client, guild::Integer; kwargs...) = Response{DiscordCha
     modify_guild_channel_positions(c::Client, guild::Integer, positions...)
 
 Modify the positions of [`DiscordChannel`](@ref)s in a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#modify-guild-channel-positions).
+More details [here](https://discord.com/developers/docs/resources/guild#modify-guild-channel-positions).
 """
 modify_guild_channel_positions(c::Client, guild::Integer, positions...) = Response(c, :PATCH, "/guilds/$guild/channels"; body = positions)
 
@@ -100,7 +96,7 @@ get_guild_member(c::Client, guild::Integer, user::Integer) = Response{Member}(c,
     list_guild_members(c::Client, guild::Integer; kwargs...) -> Vector{Member}
 
 Get a list of [`Member`](@ref)s in a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#list-guild-members).
+More details [here](https://discord.com/developers/docs/resources/guild#list-guild-members).
 """
 list_guild_members(c::Client, guild::Integer; kwargs...) = Response{Vector{Member}}(c, :GET, "/guilds/$guild/members"; kwargs...)
 
@@ -108,7 +104,7 @@ list_guild_members(c::Client, guild::Integer; kwargs...) = Response{Vector{Membe
     add_guild_member(c::Client; kwargs...) -> Member
 
 Add a [`User`](@ref) to a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#add-guild-member).
+More details [here](https://discord.com/developers/docs/resources/guild#add-guild-member).
 """
 add_guild_member(c::Client, guild::Integer, user::Integer; kwargs...) = Response{Member}(c, :PUT, "/guilds/$guild/members/$user"; body = kwargs)
 
@@ -116,15 +112,15 @@ add_guild_member(c::Client, guild::Integer, user::Integer; kwargs...) = Response
     modify_guild__member(c::Client, guild::Integer, user::Integer; kwargs...)
 
 Modify a [`Member`](@ref) in a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#modify-guild-member).
+More details [here](https://discord.com/developers/docs/resources/guild#modify-guild-member).
 """
-modify_guild_member(c::Client, guild::Integer, user::Integer; kwargs...) = Response(c, :PATCH, "/guilds/$guild/members/$user"; body = kwargs)
+modify_guild_member(c::Client, guild::Integer, user::Integer; kwargs...) = Response{Member}(c, :PATCH, "/guilds/$guild/members/$user"; body = kwargs)
 
 """
     modify_current_user_nick(c::Client, guild::Intger; kwargs...) -> String
 
 Modify the [`Client`](@ref) user's nickname in a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#modify-current-user-nick).
+More details [here](https://discord.com/developers/docs/resources/guild#modify-current-user-nick).
 """
 modify_current_user_nick(c::Client, guild::Integer; kwargs...) = Response{String}(c, :PATCH, "/guilds/$guild/members/@me/nick"; body = kwargs)
 
@@ -133,28 +129,28 @@ modify_current_user_nick(c::Client, guild::Integer; kwargs...) = Response{String
 
 Add a [`Role`](@ref) to a [`Member`](@ref).
 """
-add_guild_member_role(c::Client, guild::Integer, user::Integer, role::Integer) = Response(c, :PUT, "/guilds/$guild/members/$user/roles/$role")
+add_guild_member_role(c::Client, guild::Integer, user::Integer, role::Integer; kwargs...) = Response(c, :PUT, "/guilds/$guild/members/$user/roles/$role"; kwargs...)
 
 """
     remove_guild_member_role(c::Client, guild::Integer, user::Integer, role::Integer)
 
 Remove a [`Role`](@ref) from a [`Member`](@ref).
 """
-remove_guild_member_role(c::Client, guild::Integer, user::Integer, role::Integer) = Response(c, :DELETE, "/guilds/$guild/members/$user/roles/$role")
+remove_guild_member_role(c::Client, guild::Integer, user::Integer, role::Integer; kwargs...) = Response(c, :DELETE, "/guilds/$guild/members/$user/roles/$role"; kwargs...)
 
 """
     remove_guild_member(c::Client, guild::Integer, user::Integer)
 
 Kick a [`Member`](@ref) from a [`Guild`](@ref).
 """
-remove_guild_member(c::Client, guild::Integer, user::Integer) = Response(c, :DELETE, "/guilds/$guild/members/$user")
+remove_guild_member(c::Client, guild::Integer, user::Integer; kwargs...) = Response(c, :DELETE, "/guilds/$guild/members/$user"; kwargs...)
 
 """
     get_guild_bans(c::Client, guild::Integer) -> Vector{Ban}
 
 Get a list of [`Ban`](@ref)s in a [`Guild`](@ref).
 """
-get_guild_bans(c::Client, guild::Integer) = Response{Vector{Ban}}(c, :GET, "/guilds/$guild/bans")
+get_guild_bans(c::Client, guild::Integer; kwargs...) = Response{Vector{Ban}}(c, :GET, "/guilds/$guild/bans"; kwargs...)
 
 """
     get_ban(c::Client, guild::Integer,  user::Integer) -> Ban
@@ -167,16 +163,16 @@ get_guild_ban(c::Client, guild::Integer, user::Integer) = Response{Ban}(c, :GET,
     create_guild_ban(c::Client, guild::Integer, user::Integer; kwargs...)
 
 Ban a [`Member`](@ref) from a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#create-guild-ban).
+More details [here](https://discord.com/developers/docs/resources/guild#create-guild-ban).
 """
-create_guild_ban(c::Client, guild::Integer, user::Integer; kwargs...) = Response(c, :PUT, "/guilds/$guild/bans/$user"; kwargs...)
+create_guild_ban(c::Client, guild::Integer, user::Integer; kwargs...) = Response(c, :PUT, "/guilds/$guild/bans/$user"; body = kwargs)
 
 """
     remove_guild_ban(c::Client, guild::Integer, user::Integer)
 
 Unban a [`User`](@ref) from a [`Guild`](@ref).
 """
-remove_guild_ban(c::Client, guild::Integer, user::Integer) = Response(c, :DELETE, "/guilds/$guild/bans/$user")
+remove_guild_ban(c::Client, guild::Integer, user::Integer; kwargs...) = Response(c, :DELETE, "/guilds/$guild/bans/$user"; kwargs...)
 
 """
     get_guild_roles(c::Client, guild::Integer) -> Vector{Role}
@@ -189,7 +185,7 @@ get_guild_roles(c::Client, guild::Integer) = Response{Vector{Role}}(c, :GET, "/g
     create_guild_role(c::Client, guild::Integer; kwargs) -> Role
 
 Create a [`Role`](@ref) in a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#create-guild-role).
+More details [here](https://discord.com/developers/docs/resources/guild#create-guild-role).
 """
 create_guild_role(c::Client, guild::Integer; kwargs...) = Response{Role}(c, :POST, "/guilds/$guild/roles"; body = kwargs)
 
@@ -197,7 +193,7 @@ create_guild_role(c::Client, guild::Integer; kwargs...) = Response{Role}(c, :POS
     modify_guild_role_positions(c::Client, guild::Integer, positions...) -> Vector{Role}
 
 Modify the positions of [`Role`](@ref)s in a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#modify-guild-role-positions).
+More details [here](https://discord.com/developers/docs/resources/guild#modify-guild-role-positions).
 """
 modify_guild_role_positions(c::Client, guild::Integer, positions...) = Response{Vector{Role}}(c, :PATCH, "/guilds/$guild/roles"; body = positions)
 
@@ -205,7 +201,7 @@ modify_guild_role_positions(c::Client, guild::Integer, positions...) = Response{
     modify_guild_role(c::Client, guild::Integer, role::Integer; kwargs) -> Role
 
 Modify a [`Role`](@ref) in a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#modify-guild-role).
+More details [here](https://discord.com/developers/docs/resources/guild#modify-guild-role).
 """
 modify_guild_role(c::Client, guild::Integer, role::Integer; kwargs...) = Response{Role}(c, :PATCH, "/guilds/$guild/roles/$role"; body = kwargs)
 
@@ -214,23 +210,23 @@ modify_guild_role(c::Client, guild::Integer, role::Integer; kwargs...) = Respons
 
 Delete a [`Role`](@ref) from a [`Guild`](@ref).
 """
-delete_guild_role(c::Client, guild::Integer, role::Integer) = Response(c, :DELETE, "/guilds/$guild/roles/$role")
+delete_guild_role(c::Client, guild::Integer, role::Integer; kwargs...) = Response(c, :DELETE, "/guilds/$guild/roles/$role"; kwargs...)
 
 """
     get_guild_prune_count(c::Client, guild::Integer; kwargs...) -> Dict
 
 Get the number of [`Member`](@ref)s that would be removed from a [`Guild`](@ref) in a prune.
-More details [here](https://discordapp.com/developers/docs/resources/guild#get-guild-prune-count).
+More details [here](https://discord.com/developers/docs/resources/guild#get-guild-prune-count).
 """
-get_guild_prune_count(c::Client, guild::Integer; kwargs...) = Response{Dict}(c, :GET, "/guilds/$guild/prune"; kwargs...)
+get_guild_prune_count(c::Client, guild::Integer; kwargs...) = Response{Dict{Symbol, Any}}(c, :GET, "/guilds/$guild/prune"; kwargs...)
 
 """
     begin_guild_prune(c::Client, guild::Integer; kwargs...) -> Dict
 
 Begin pruning [`Member`](@ref)s from a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#begin-guild-prune).
+More details [here](https://discord.com/developers/docs/resources/guild#begin-guild-prune).
 """
-begin_guild_prune(c::Client, guild::Integer; kwargs...) = Response{Dict}(c, :POST, "/guilds/$guild/prune"; kwargs...)
+begin_guild_prune(c::Client, guild::Integer; kwargs...) = Response{Dict{Symbol, Any}}(c, :POST, "/guilds/$guild/prune"; body = kwargs)
 
 """
     get_guild_voice_regions(c::Client, guild::Integer) -> Vector{VoiceRegion}
@@ -254,40 +250,12 @@ Get a list of [`Integration`](@ref)s for a [`Guild`](@ref).
 get_guild_integrations(c::Client, guild::Integer) = Response{Vector{Integration}}(c, :GET, "/guilds/$guild/integrations")
 
 """
-    create_guild_integration(c::Client, guild::Integer; kwargs...)
-
-Create/attach an [`Integration`](@ref) to a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#create-guild-integration).
-"""
-create_guild_integration(c::Client, guild::Integer; kwargs...) = Response{Integration}(c, :POST, "/guilds/$guild/integrations"; body = kwargs)
-
-"""
-    modify_guild_integration(c::Client, guild::Integer, integration::Integer; kwargs...)
-
-Modify an [`Integration`](@ref) in a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#modify-guild-integration).
-"""
-modify_guild_integration(
-    c::Client,
-    guild::Integer,
-    integration::Integer;
-    kwargs...,
-) = Response(c, :PATCH, "/guilds/$guild/integrations/$integration"; body = kwargs)
-
-"""
     delete_guild_integration(c::Client, guild::Integer, integration::Integer)
 
 Delete an [`Integration`](@ref) from a [`Guild`](@ref).
 """
-delete_guild_integration(c::Client, guild::Integer, integration::Integer) = Response(c, :DELETE, "/guilds/$guild/integrations/$integration")
+delete_guild_integration(c::Client, guild::Integer, integration::Integer; kwargs...) = Response(c, :DELETE, "/guilds/$guild/integrations/$integration"; kwargs...)
 
-
-"""
-    sync_guild_integration(c::Client, guild::Integer, integration::Integer)
-
-Sync an [`Integration`](@ref) in a [`Guild`](@ref).
-"""
-sync_guild_integration(c::Client, guild::Integer, integration::Integer) = Response(c, :POST, "/guilds/$guild/integrations/$integration/sync")
 
 """
     get_guild_widget_settings(c::Client, guild::Integer) -> GuildWidgetSettings
@@ -315,6 +283,175 @@ get_vanity_url(c::Client, guild::Integer) = Response{Invite}(c, :GET, "/guilds/$
     get_guild_widget_image(c::Client, guild::Integer; kwargs...) -> Vector{UInt8}
 
 Get a [`Guild`](@ref)'s widget image in PNG format.
-More details [here](https://discordapp.com/developers/docs/resources/guild#get-guild-widget-image).
+More details [here](https://discord.com/developers/docs/resources/guild#get-guild-widget-image).
 """
 get_guild_widget_image(c::Client, guild::Integer; kwargs...) = Response{Vector{UInt8}}(c, :GET, "/guilds/$guild/widget.png"; kwargs...)
+
+"""
+    get_guild_widget(c::Client, guild::Integer) -> Dict{Symbol, Any}
+
+Get the public widget of a [`Guild`](@ref), if it is enabled.
+More details [here](https://discord.com/developers/docs/resources/guild#guild-widget-object).
+"""
+function get_guild_widget(c::Client, guild::Integer)
+    return Response{Dict{Symbol, Any}}(c, :GET, "/guilds/$guild/widget.json")
+end
+
+"""
+    get_guild_preview(c::Client, guild::Integer) -> GuildPreview
+
+Get the [`GuildPreview`](@ref) of a discoverable [`Guild`](@ref), or of a guild of the
+[`Client`](@ref).
+"""
+function get_guild_preview(c::Client, guild::Integer)
+    return Response{GuildPreview}(c, :GET, "/guilds/$guild/preview")
+end
+
+"""
+    list_active_guild_threads(c::Client, guild::Integer) -> ThreadList
+
+List the active threads of a [`Guild`](@ref) that the [`Client`](@ref) can see.
+"""
+function list_active_guild_threads(c::Client, guild::Integer)
+    return Response{ThreadList}(c, :GET, "/guilds/$guild/threads/active")
+end
+
+"""
+    search_guild_members(c::Client, guild::Integer; query::AbstractString, limit=1) -> Vector{Member}
+
+Search the [`Member`](@ref)s of a [`Guild`](@ref) whose username or nickname starts with
+`query`.
+"""
+function search_guild_members(c::Client, guild::Integer; kwargs...)
+    return Response{Vector{Member}}(c, :GET, "/guilds/$guild/members/search"; kwargs...)
+end
+
+"""
+    modify_current_member(c::Client, guild::Integer; kwargs...) -> Member
+
+Modify the [`Member`](@ref) of the [`Client`](@ref) in a [`Guild`](@ref): `nick`, `banner`,
+`avatar` or `bio`.
+More details [here](https://discord.com/developers/docs/resources/guild#modify-current-member).
+"""
+function modify_current_member(c::Client, guild::Integer; kwargs...)
+    return Response{Member}(c, :PATCH, "/guilds/$guild/members/@me"; body=kwargs)
+end
+
+"""
+    bulk_guild_ban(
+        c::Client,
+        guild::Integer;
+        user_ids::Vector{<:Integer},
+        delete_message_seconds::Int=0,
+        reason=nothing,
+    ) -> Dict{Symbol, Any}
+
+Ban up to 200 [`User`](@ref)s from a [`Guild`](@ref). The result has the IDs of the
+`banned_users` and of the `failed_users`.
+"""
+function bulk_guild_ban(c::Client, guild::Integer; kwargs...)
+    return Response{Dict{Symbol, Any}}(c, :POST, "/guilds/$guild/bulk-ban"; body=kwargs)
+end
+
+"""
+    get_guild_role(c::Client, guild::Integer, role::Integer) -> Role
+
+Get a [`Role`](@ref) of a [`Guild`](@ref).
+"""
+get_guild_role(c::Client, guild::Integer, role::Integer) = Response{Role}(c, :GET, "/guilds/$guild/roles/$role")
+
+"""
+    get_guild_role_member_counts(c::Client, guild::Integer) -> Dict{Snowflake, Int}
+
+Get the number of [`Member`](@ref)s of each [`Role`](@ref) of a [`Guild`](@ref), except
+`@everyone`.
+"""
+function get_guild_role_member_counts(c::Client, guild::Integer)
+    return Response{Dict{Snowflake, Int}}(c, :GET, "/guilds/$guild/roles/member-counts")
+end
+
+"""
+    get_guild_member_permissions(c::Client, guild::Integer, user::Integer) -> Permissions
+
+Get the guild-level permissions of a [`Member`](@ref), computed by Discord from their roles.
+"""
+function get_guild_member_permissions(c::Client, guild::Integer, user::Integer)
+    endpoint = "/guilds/$guild/permissions/member/$user"
+    return Response{Permissions}(c, :GET, endpoint; unwrap=:permissions)
+end
+
+"""
+    get_guild_role_permissions(c::Client, guild::Integer, role::Integer) -> Permissions
+
+Get the guild-level permissions of a [`Role`](@ref).
+"""
+function get_guild_role_permissions(c::Client, guild::Integer, role::Integer)
+    endpoint = "/guilds/$guild/permissions/role/$role"
+    return Response{Permissions}(c, :GET, endpoint; unwrap=:permissions)
+end
+
+"""
+    get_guild_welcome_screen(c::Client, guild::Integer) -> WelcomeScreen
+
+Get the [`WelcomeScreen`](@ref) of a [`Guild`](@ref).
+"""
+function get_guild_welcome_screen(c::Client, guild::Integer)
+    return Response{WelcomeScreen}(c, :GET, "/guilds/$guild/welcome-screen")
+end
+
+"""
+    modify_guild_welcome_screen(c::Client, guild::Integer; kwargs...) -> WelcomeScreen
+
+Modify the [`WelcomeScreen`](@ref) of a [`Guild`](@ref).
+More details [here](https://discord.com/developers/docs/resources/guild#modify-guild-welcome-screen).
+"""
+function modify_guild_welcome_screen(c::Client, guild::Integer; kwargs...)
+    return Response{WelcomeScreen}(c, :PATCH, "/guilds/$guild/welcome-screen"; body=kwargs)
+end
+
+"""
+    get_guild_onboarding(c::Client, guild::Integer) -> GuildOnboarding
+
+Get the onboarding flow of a [`Guild`](@ref).
+"""
+function get_guild_onboarding(c::Client, guild::Integer)
+    return Response{GuildOnboarding}(c, :GET, "/guilds/$guild/onboarding")
+end
+
+"""
+    modify_guild_onboarding(c::Client, guild::Integer; kwargs...) -> GuildOnboarding
+
+Modify the onboarding flow of a [`Guild`](@ref).
+More details [here](https://discord.com/developers/docs/resources/guild#modify-guild-onboarding).
+"""
+function modify_guild_onboarding(c::Client, guild::Integer; kwargs...)
+    return Response{GuildOnboarding}(c, :PUT, "/guilds/$guild/onboarding"; body=kwargs)
+end
+
+"""
+    modify_guild_incident_actions(
+        c::Client,
+        guild::Integer;
+        invites_disabled_until=nothing,
+        dms_disabled_until=nothing,
+    ) -> Dict{Symbol, Any}
+
+Pause invites or DMs in a [`Guild`](@ref), for up to 24 hours: give the end as a
+`DateTime`, or `nothing` to resume. Returns the guild's incidents data.
+"""
+function modify_guild_incident_actions(c::Client, guild::Integer; kwargs...)
+    body = Dict{Symbol, Any}(k => v isa DateTime ? lowered(v) : v for (k, v) in kwargs)
+    return Response{Dict{Symbol, Any}}(c, :PUT, "/guilds/$guild/incident-actions"; body=body)
+end
+
+"""
+    search_guild_messages(c::Client, guild::Integer; kwargs...) -> Dict{Symbol, Any}
+
+Search the [`Message`](@ref)s of a [`Guild`](@ref), e.g. with `content`, `author_id` or
+`channel_id`. Needs the `MESSAGE_CONTENT` intent to be enabled for the application. When the
+guild isn't indexed yet, Discord answers with a 202 status and no results: try again later.
+More details [here](https://discord.com/developers/docs/resources/message#search-guild-messages).
+"""
+function search_guild_messages(c::Client, guild::Integer; kwargs...)
+    return Response{Dict{Symbol, Any}}(c, :GET, "/guilds/$guild/messages/search"; kwargs...)
+end

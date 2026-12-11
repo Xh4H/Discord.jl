@@ -6,7 +6,7 @@ CurrentModule = Discord
 
 This page is organized in mostly-alphabetical order.
 Note that `Snowflake ===  UInt64`, `Optional{T} === Union{T, Missing}`, `Nullable{T} === Union{T, Nothing}`, and `OptionalNullable{T} === Union{T, Missing, Nothing}`.
-More details [here](https://discordapp.com/developers/docs/reference#nullable-and-optional-resource-fields).
+More details [here](https://discord.com/developers/docs/reference#nullable-and-optional-resource-fields).
 
 Most of the time, you'll receive objects of these types as return values rather than creating them yourself.
 However, should you wish to create your own instances from scratch, all of these types have keyword constructors.
@@ -46,6 +46,8 @@ DefaultReaction
 ThreadMetadata
 ThreadMember
 ChannelMention
+FollowedChannel
+ThreadList
 ClientStatus
 Connection
 Embed
@@ -67,6 +69,13 @@ MessageNotificationLevel
 ExplicitContentFilterLevel
 MFALevel
 PremiumTier
+GuildPreview
+GuildOnboarding
+OnboardingPrompt
+PromptOption
+OnboardingMode
+PromptType
+GuildTemplate
 WelcomeScreen
 WelcomeScreenChannel
 GuildWidgetSettings
@@ -88,6 +97,8 @@ MessageType
 MessageActivityType
 MessageReference
 MessageReferenceType
+MessagePin
+PinnedMessages
 MessageSnapshot
 MessageInteractionMetadata
 MessageInteraction
@@ -114,6 +125,9 @@ Sticker
 StickerItem
 StickerType
 StickerFormatType
+StickerPack
+SKU
+SKUType
 Subscription
 SubscriptionStatus
 User

@@ -103,6 +103,16 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   scheduled event, auto moderation, poll vote, soundboard and monetization events. They're
   tested with payloads built from the docs' field tables.
 
+## Status after Phase 5 (2026-12-11)
+
+- Suite: **644/644** offline on Julia 1.13.5 (642 on 1.10.14 before the reply tests);
+  **678/678** with the live tests.
+- Live, about 90 read-only endpoint calls against the two test guilds all parsed; the
+  errors were missing permissions or missing state (no welcome screen, not in voice).
+- **Not verified live yet:** endpoints that write (messages with files, threads, polls,
+  pins, stickers...), since they would post in the test guilds. Needs a test channel
+  (`DISCORD_TEST_CHANNEL`) the user agrees to use.
+
 ## Breaking changes so far (for the CHANGELOG)
 
 - Requires Julia 1.10; API v10 on `discord.com`.
@@ -147,6 +157,13 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   `Webhook.channel_id`, `AuditLogEntry.user_id`, `Emoji.name`, `Invite.channel`,
   `Connection.revoked`/`integrations`), and positional constructors take the new fields.
 - Timestamps are sent as ISO 8601 strings (were Unix seconds).
+- Phase 5: removed `create_guild`, `delete_guild`, `create_guild_integration`,
+  `modify_guild_integration`, `sync_guild_integration` and the CRUD `create(c, Guild)`,
+  `delete(c, ::Guild)`, `create/update` for integrations (gone from the API).
+  `modify_guild_member` returns a `Member`. `reply(c, ::Message, ...)` sends a real reply
+  (pass `reference=false` for the old behavior). The `file` keyword of `create_message` still
+  works, but `files` is the documented way. `delete(c, m; pinned=true)` uses the new unpin
+  endpoint.
 - Phase 3: `GuildMemberUpdate`, `GuildMembersChunk`, `MessageReactionAdd/Remove`,
   `TypingStart` and `ChannelPinsUpdate` have new fields (positional constructors changed);
   `ChannelPinsUpdate.last_pin_timestamp` can be missing; `VoiceServerUpdate.endpoint` can be
@@ -327,24 +344,48 @@ Session are opcodes, handled by the gateway). A test checks the list against the
 
 ## Phase 5: REST coverage
 
-- [ ] Multipart uploads: `files[n]` + `attachments` in `payload_json` (messages, webhooks,
-      interaction responses)
-- [ ] `allowed_mentions`, replies (`message_reference`), message flags, polls
-- [ ] `X-Audit-Log-Reason` header support on all mutating endpoints
-- [ ] Thread endpoints (start thread, join/leave, members, archived lists)
-- [ ] Stickers, scheduled events, stage instances, auto-moderation, guild widget,
-      onboarding / welcome screen, guild templates
-- [ ] Reactions (`type` for burst reactions), crossposting, follow announcement channel
-- [ ] Remove endpoints that are gone (e.g. guild embed)
-- [ ] Bring the CRUD layer (`src/rest/crud/`) in line with the new types
-- [ ] Update `EVENTS_FIRED` in `src/rest/rest.jl` for the new endpoints (threads, stickers,
-      scheduled events...); its `/guilds/\d+/members/\d+/$` pattern has a stray slash
-- [ ] Document `encode_emoji` (exported, not in the docs)
+Method: a script lists the routes of the docs (`<Route>` tags) and of `src/rest/endpoints/`.
+Of 220 routes usable by bots, 111 were missing; all are covered now, except the ones below.
+
+- [x] Multipart uploads, for every endpoint with a JSON body: `files` (paths, `name =>
+      content`, or the old open file), `files[n]` parts + `attachments` in `payload_json`
+      (in `data` for interaction responses, in `message` for forum posts); the body is built
+      as bytes so that a rate-limited request can be retried
+- [x] `allowed_mentions`, `message_reference`, flags, polls: passed as keywords;
+      `reply(c, ::Message, ...)` now sends a real reply (`message_reference`)
+- [x] `X-Audit-Log-Reason`: `reason` keyword on all mutating endpoints (and CRUD `delete`)
+- [x] Thread endpoints (start from message / without / forum post, join/leave, members,
+      archived lists, active guild threads); threads from REST are cached
+- [x] Stickers (+ packs, multipart creation), scheduled events, stage instances,
+      auto-moderation, soundboard, guild templates, welcome screen, onboarding, preview,
+      widget, incident actions, member search, bulk ban, role member counts, computed
+      permissions (guild and channel), voice states, voice channel status, polls (voters, end),
+      new pins endpoints (old ones marked deprecated), crossposting, follow announcement
+      channel, group DM recipients, delete reactions for one emoji, application emojis,
+      entitlements/SKUs/subscriptions, application, role connection metadata, gateway, invite
+      target users, guild message search
+- [x] Reactions: `get_reactions` takes `type`/`after`/`limit`; emojis can be `Emoji` objects
+- [x] Removed endpoints that are gone: `create_guild`, `delete_guild`,
+      `create/modify/sync_guild_integration` (guild embed was removed in Phase 2)
+- [x] CRUD layer: removed calls, new types (auto moderation, scheduled events, stage
+      instances, stickers, soundboard sounds, templates), reasons on `delete`
+- [x] `EVENTS_FIRED` updated (pins, threads, stickers, bulk ban, members), stray slash fixed
+- [x] `encode_emoji` and `data_uri` (images/sounds for JSON bodies) documented
+- [x] Responses: `unwrap` for wrapped values (`{"users": [...]}`), computed permissions,
+      ID maps, CSV lists; dates sent as ISO 8601 in UTC in bodies and queries, ID lists
+      joined with commas
+- [x] Bugs fixed on the way: `create_channel_invite` took its options as positional
+      arguments (never sent); `create_guild_ban` and `begin_guild_prune` sent their options in
+      the query string instead of the body; `modify_guild_member` dropped the returned member
+- Not covered, on purpose: OAuth2-only user endpoints (connections, current user guild
+  member, role connections, group DM creation needs user tokens), Slack/GitHub-compatible
+  webhooks, the disabled batch command permissions endpoint, and the Social SDK (lobbies,
+  identity profiles)
 
 ## Phase 6: Docs, examples, release
 
 - [ ] Update `docs/` (Documenter), with a tutorial covering intents + slash commands
 - [ ] Update `examples/`
 - [ ] README (requirements, intents, privileged intent setup in the developer portal)
-- [ ] Replace all `discordapp.com` doc links with `discord.com`
+- [x] Replace all `discordapp.com` doc links with `discord.com` (done in Phase 5)
 - [ ] Bump the version to `0.2.0`, write a CHANGELOG with the breaking changes

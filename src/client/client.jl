@@ -490,9 +490,23 @@ function logkws(c::Client; kwargs...)
 end
 
 # Parse some data (usually a Dict from JSON), or return the thrown error.
+# Parse a value of a response or an event.
+parseval(T::Type, data) = T(data)
+parseval(::Type{Vector{T}}, data) where T = map(x -> parseval(T, x), data)
+parseval(::Type{Permissions}, data) = permissions(data)
+parseval(::Type{Dict{Symbol, Any}}, data::AbstractDict) = Dict{Symbol, Any}(data)
+parseval(::Type{T}, data::AbstractString) where T <: AbstractString = T(data)
+# A CSV file of IDs, with a header.
+function parseval(::Type{Vector{Snowflake}}, data::AbstractString)
+    return [snowflake(l) for l in strip.(split(data, '\n')) if occursin(r"^\d+$", l)]
+end
+function parseval(::Type{Dict{Snowflake, Int}}, data::AbstractDict)
+    return Dict{Snowflake, Int}(snowflake(string(k)) => v for (k, v) in data)
+end
+
 function Base.tryparse(c::Client, T::Type, data)
     return try
-        T <: Vector ? eltype(T).(data) : T(data), nothing
+        parseval(T, data), nothing
     catch e
         kws = logkws(c; T=T, exception=(e, catch_backtrace()))
         @error "Parsing failed" kws...

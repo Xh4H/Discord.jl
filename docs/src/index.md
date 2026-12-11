@@ -1,6 +1,6 @@
 # Discord.jl
 
-Discord.jl is the solution for creating [Discord](https://discordapp.com) bots with the [Julia programming language](https://julialang.org).
+Discord.jl is the solution for creating [Discord](https://discord.com) bots with the [Julia programming language](https://julialang.org).
 
 ## Why Julia/Discord.jl?
 
