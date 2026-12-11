@@ -24,8 +24,7 @@
         sleep(0.05)
         @test !istaskdone(t)
         close(c2)
-        sleep(0.05)
-        @test istaskdone(t)
+        @test waitfor(() -> istaskdone(t))
     end
 
     @testset "logkws" begin

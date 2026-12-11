@@ -8,32 +8,29 @@
         @test isempty(l.queues)
         # But when we need one, it gets created for us.
         enqueue!(f, l, :GET, "/foo")
-        sleep(Millisecond(50))
+        @test waitfor(() -> length(results) == 1)
         @test collect(keys(l.queues)) == ["GET /foo"]
-        @test length(results) == 1
 
-        n = now(UTC)
         q = l.queues["GET /foo"]
-        q.remaining = 1
-        q.reset = n + Millisecond(300)
-
         # If remaining > 0, we don't wait.
+        q.remaining = 1
+        q.reset = now(UTC) + Millisecond(300)
         enqueue!(f, l, :GET, "/foo")
-        # But if remaining == 0, we do.
-        sleep(Millisecond(50))
+        @test waitfor(() -> length(results) == 2)
+        # But if remaining == 0, we do, until the bucket resets.
         q.remaining = 0
+        q.reset = now(UTC) + Millisecond(300)
+        t = time()
         enqueue!(f, l, :GET, "/foo")
         sleep(Millisecond(50))
-
         @test length(results) == 2
-        sleep(Millisecond(350))
-        @test length(results) == 3
+        @test waitfor(() -> length(results) == 3)
+        @test time() - t >= 0.25
 
         # A job that throws doesn't stop the queue.
         enqueue!(() -> error("boom"), l, :GET, "/foo")
         enqueue!(f, l, :GET, "/foo")
-        sleep(Millisecond(50))
-        @test length(results) == 4
+        @test waitfor(() -> length(results) == 4)
 
         # Neither do rate limit headers it can't read. (A queue's task logs with the logger
         # of the task that created it.)
@@ -41,21 +38,11 @@
         logger = Test.TestLogger()
         Base.CoreLogging.with_logger(() -> enqueue!(bad, l, :GET, "/bar"), logger)
         enqueue!(f, l, :GET, "/bar")
-        sleep(Millisecond(50))
-        @test length(results) == 5
+        @test waitfor(() -> length(results) == 5)
         @test any(r -> occursin("rate limit headers", r.message), logger.logs)
     end
 
     @testset "Retrying after 429" begin
-        # Wait for a condition, without depending on how long compilation takes.
-        function waitfor(cond; timeout=10)
-            t = time()
-            while !cond() && time() - t < timeout
-                sleep(0.01)
-            end
-            return cond()
-        end
-
         l = Limiter()
         statuses = [429, 200]
         calls = Tuple{Int, Float64}[]

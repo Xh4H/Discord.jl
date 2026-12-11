@@ -189,8 +189,7 @@ end
         push!(h.results, 1)
         put!(h, results(h))
         h.remaining = 0
-        sleep(Millisecond(150))
-        @test istaskdone(t)
+        @test waitfor(() -> istaskdone(t))
         @test fetch(t) == Any[1]
 
         # Blocking handler with timeout should return when the timeout elapses.
@@ -199,8 +198,7 @@ end
         @test iscollecting(h)
         push!(h.results, 2)
         put!(h, results(h))
-        sleep(1.1)
-        @test istaskdone(t)
+        @test waitfor(() -> istaskdone(t))
         @test fetch(t) == Any[2]
 
         # Blocking handler with both expiries should return when either is done.
@@ -214,8 +212,7 @@ end
         push!(h.results, 4)
         put!(h, results(h))
         h.remaining = -1
-        sleep(Millisecond(150))
-        @test istaskdone(t)
+        @test waitfor(() -> istaskdone(t))
         @test fetch(t) == Any[3, 4]
 
         c.ready = false

@@ -62,6 +62,16 @@ using Discord:
 
 c = Client("token")
 
+# Wait for something another task does, without depending on how fast the machine is (on
+# CI, compiling and logging an exception for the first time can take most of a second).
+function waitfor(cond; timeout=10)
+    t = time()
+    while !cond() && time() - t < timeout
+        sleep(0.01)
+    end
+    return cond()
+end
+
 @testset "Discord.jl" begin
     include("client.jl")
     include("parsing.jl")
