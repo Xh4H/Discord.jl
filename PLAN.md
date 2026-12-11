@@ -446,3 +446,11 @@ input; `add_handler!` documents that handlers of different events can interleave
 Still open, on purpose: merging routes that share a rate limit bucket; deprecating
 `compile=true` (it runs handlers on mock events) and the `mock` machinery behind it.
 
+Second pass (same day): `GUILD_UPDATE` emptied cached guild channels and
+members; expired `TTL` entries (default message cache, cooldowns) were never purged;
+reactions before READY threw (`nothing` checked with `ismissing`); `permissions` keyword of
+`add_command!` rejected `Permission`s, threads now use their parent's overwrites;
+`permissions_in` implicit rules (view, send, timeouts); UTC heartbeat times and a
+non-negative `heartbeat_ping`; WebSocket closed when the handshake fails; REST futures always
+resolve (cache read errors, unreadable 429 headers) and odd rate limit headers no longer kill
+a queue. Suite: **735/735** on 1.13.5 and 1.10.14, docs build clean.

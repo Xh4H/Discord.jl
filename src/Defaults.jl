@@ -191,7 +191,7 @@ function handler(c::Client, e::MessageReactionRemove)
         else
             r = rs[idx]
             r = @set r.count -= 1
-            r = @set r.me &= ismissing(c.state.user) || c.state.user.id != e.user_id
+            r = @set r.me &= c.state.user === nothing || c.state.user.id != e.user_id
             rs[idx] = r
         end
     end

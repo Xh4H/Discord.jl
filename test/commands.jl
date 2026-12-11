@@ -75,5 +75,25 @@
         dispatch(c, msg("!once"))
         @test ran == ["!hi", "!once"]
         @test !haskey(c.handlers[MessageCreate], :once)
+
+        # Permissions in a thread are its parent channel's.
+        perm(ps...) = |(Permissions.(ps)...)
+        everyone = Role(; id=9, name="@everyone", permissions=perm(PERM_VIEW_CHANNEL, PERM_SEND_MESSAGES))
+        Discord.cache!(c.state, Guild(; id=9, name="g", icon=nothing, owner_id=1, roles=[everyone]))
+        put!(c.state, DiscordChannel(; id=20, type=CT_GUILD_TEXT, guild_id=9, permission_overwrites=[
+            Overwrite(9, OT_ROLE, PERM_NONE, perm(PERM_SEND_MESSAGES)),
+        ]))
+        put!(c.state, DiscordChannel(; id=21, type=CT_PUBLIC_THREAD, guild_id=9, parent_id=20))
+        denied = []
+        add_command!(
+            c, :say, (c, m) -> push!(ran, m.content);
+            permissions=PERM_SEND_MESSAGES, fallback_permissions=(c, m) -> push!(denied, m.content),
+        )
+        m = msg("!say")
+        m[:d][:channel_id], m[:d][:guild_id] = "21", "9"
+        m[:d][:member] = Dict{Symbol, Any}(:roles => [], :joined_at => "2026-12-11T10:00:00Z", :deaf => false, :mute => false)
+        dispatch(c, m)
+        @test denied == ["!say"]
+        @test !("!say" in ran)
     end
 end

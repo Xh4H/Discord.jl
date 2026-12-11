@@ -109,7 +109,17 @@ function run_jobs(q::JobQueue, route::AbstractString, l::Limiter)
                 nothing
             end
             r === nothing && break  # The request itself failed: nothing to update.
-            update_limits!(q, l, r)
+            try
+                update_limits!(q, l, r)
+            catch e
+                # Odd headers must not stop the queue: its later jobs would never run.
+                @error "Reading rate limit headers failed" route exception=(e, catch_backtrace())
+                if r.status == 429
+                    # Rate limited for an unknown time: try again in a second.
+                    q.remaining = 0
+                    q.reset = now(UTC) + Second(1)
+                end
+            end
             r.status == 429 || break
             # Rate limited: run the same job again once the limit resets.
             @debug "Rate limited" route bucket=q.bucket reset=q.reset global_reset=l.reset

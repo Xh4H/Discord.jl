@@ -226,19 +226,19 @@ function Response{T}(
             user=something(cap("users", endpoint), cap("members", endpoint), Some(nothing)),
         )
 
-        # Retrieve the value from the cache, maybe.
+        # Retrieve the value from the cache, maybe: only if it satisfies the cache test.
+        # If anything goes wrong, make the request instead.
         if use_cache && method === :GET
-            val = get(c.state, T; kws...)
-            if val !== nothing
-                try
-                    # Only use the value if it satisfies the cache test.
-                    if cachetest(val) === true
-                        put!(f, Response{T}(val, true, nothing, nothing))
-                        return
-                    end
-                catch e
-                    @warn "Cache test threw an exception" logkws(c; exception=(e, catch_backtrace()))...
-                end
+            cached = try
+                val = get(c.state, T; kws...)
+                val !== nothing && cachetest(val) === true ? Some(val) : nothing
+            catch e
+                @warn "Reading the cache failed" logkws(c; exception=(e, catch_backtrace()))...
+                nothing
+            end
+            if cached !== nothing
+                put!(f, Response{T}(something(cached), true, nothing, nothing))
+                return
             end
         end
 

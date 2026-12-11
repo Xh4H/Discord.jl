@@ -234,16 +234,20 @@ end
 
 function cache!(s::State, g::Guild; kwargs...)
     # Replace members and presences with IDs that can be looked up later.
+    # GUILD_UPDATE has no members or channels: keep the ones already cached.
+    old = get(s.guilds, g.id, nothing)
+    cached(f) = old isa Guild ? coalesce(getfield(old, f), Set{Snowflake}()) : Set{Snowflake}()
     ms = coalesce(g.members, Member[])
     ps = coalesce(g.presences, Presence[])
-    users = map(m -> m.user.id, Iterators.filter(m -> m.user !== nothing, ms))
-    unique!(append!(users, map(p -> p.user.id, ps)))
+    users = Set{Snowflake}(m.user.id for m in ms if !ismissing(m.user))
+    foreach(p -> push!(users, p.user.id), ps)
     g = @set g.members = missing
     g = @set g.presences = missing
-    g = @set g.djl_users = Set(users)
+    # A guild's members arrive in parts (GUILD_CREATE, chunks, joins), so add to them.
+    g = @set g.djl_users = union!(users, cached(:djl_users))
     chs = coalesce(g.channels, DiscordChannel[])
-    channels = map(ch -> ch.id, chs)
-    g = @set g.djl_channels = Set(channels)
+    # GUILD_CREATE lists every channel.
+    g = @set g.djl_channels = ismissing(g.channels) ? cached(:djl_channels) : Set(ch.id for ch in chs)
     g = @set g.channels = missing
     # Active threads are stored with the channels, but not listed in the guild's channels.
     threads = coalesce(g.threads, DiscordChannel[])
@@ -346,7 +350,7 @@ function Base.put!(s::State, e::Emoji; kwargs...)
 
     lock(s.lock) do
         m = s.messages[message]
-        isclient = !ismissing(s.user) && s.user.id == user
+        isclient = s.user !== nothing && s.user.id == user
         if ismissing(m.reactions)
             s.messages[message] = @set m.reactions = [Reaction(; count=1, me=isclient, emoji=e)]
         else

@@ -1,11 +1,16 @@
 # A dictionary whose entries expire a fixed period after they were last set or touched.
-# Expired entries are invisible to every read and are purged lazily.
+# Expired entries are invisible to every read. They're purged when read, and all at once
+# whenever the dictionary has doubled in size since the last purge, so that entries nobody
+# reads again (most cached messages) don't pile up.
 struct TTL{K, V} <: AbstractDict{K, V}
     dict::Dict{K, Tuple{V, DateTime}}
     ttl::Period
+    purge_at::Base.RefValue{Int}  # Size at which to purge next.
 end
 
-TTL{K, V}(ttl::Period) where {K, V} = TTL{K, V}(Dict{K, Tuple{V, DateTime}}(), ttl)
+const TTL_MIN_PURGE = 64
+
+TTL{K, V}(ttl::Period) where {K, V} = TTL{K, V}(Dict{K, Tuple{V, DateTime}}(), ttl, Ref(TTL_MIN_PURGE))
 
 expiry(t::TTL) = now(UTC) + t.ttl
 islive(entry::Tuple, n::DateTime=now(UTC)) = entry[2] > n
@@ -14,6 +19,7 @@ islive(entry::Tuple, n::DateTime=now(UTC)) = entry[2] > n
 function purge!(t::TTL)
     n = now(UTC)
     filter!(p -> islive(p.second, n), t.dict)
+    t.purge_at[] = max(TTL_MIN_PURGE, 2 * length(t.dict))
     return t
 end
 
@@ -40,6 +46,7 @@ end
 
 function Base.setindex!(t::TTL{K, V}, value, key) where {K, V}
     t.dict[key] = (convert(V, value), expiry(t))
+    length(t.dict) >= t.purge_at[] && purge!(t)
     return t
 end
 

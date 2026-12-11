@@ -67,25 +67,17 @@ function Base.open(c::Client; resume::Bool=false, delay::Period=Second(7))
     @debug "Connecting to gateway" logkws(c; conn=c.conn.v, url=url)...
     c.conn.io = HTTP.WebSockets.open(url)
     empty!(c.conn.sent)
-
-    @debug "Receiving HELLO" logkws(c)...
-    data, e = readjson(c.conn.io)
-    e === nothing || throw(e)
-    op = enumvalue(Opcode, data[:op])
-    if op !== OP_HELLO
-        closeio(c.conn.io, 4000)
-        error("Expected opcode HELLO, received $op")
+    try
+        handshake(c, resume)
+    catch
+        # Don't leave the socket open: reconnecting retries this until it works.
+        try
+            closeio(c.conn.io, 4000)
+        catch e
+            @debug "Closing the connection failed" logkws(c; exception=e)...
+        end
+        rethrow()
     end
-    hello(c, data)
-
-    if !resume
-        # A new session starts its sequence from scratch.
-        c.hb_seq = nothing
-    end
-    data = resume ? resume_payload(c) : identify_payload(c)
-
-    @debug "Writing $(resume ? OP_RESUME : OP_IDENTIFY)" logkws(c)...
-    writejson(c.conn.io, data)
 
     c.last_hb = c.last_ack = DateTime(0)
     c.ready = true
@@ -96,6 +88,25 @@ function Base.open(c::Client; resume::Bool=false, delay::Period=Second(7))
     errormonitor(@async read_loop(c, v))
 
     return c
+end
+
+# Receive HELLO, then identify or resume.
+function handshake(c::Client, resume::Bool)
+    @debug "Receiving HELLO" logkws(c)...
+    data, e = readjson(c.conn.io)
+    e === nothing || throw(e)
+    op = enumvalue(Opcode, data[:op])
+    op === OP_HELLO || error("Expected opcode HELLO, received $op")
+    hello(c, data)
+
+    if !resume
+        # A new session starts its sequence from scratch.
+        c.hb_seq = nothing
+    end
+    data = resume ? resume_payload(c) : identify_payload(c)
+
+    @debug "Writing $(resume ? OP_RESUME : OP_IDENTIFY)" logkws(c)...
+    writejson(c.conn.io, data)
 end
 
 """
@@ -416,7 +427,7 @@ function handle_payload(c::Client, data::Dict)
     elseif op === OP_HEARTBEAT
         heartbeat(c)
     elseif op === OP_HEARTBEAT_ACK
-        c.last_ack = now()
+        c.last_ack = now(UTC)
     elseif op === OP_RECONNECT
         @debug "Received RECONNECT" logkws(c)...
         reconnect(c; resume=true)
@@ -435,7 +446,8 @@ function heartbeat(c::Client)
     e, bt = trywritejson(c.conn.io, payload(OP_HEARTBEAT, c.hb_seq))
     show_gateway_error(c, e, bt)
     ok = e === nothing
-    ok && (c.last_hb = now())
+    # UTC: local time can go back (daylight saving), which would look like a missed ACK.
+    ok && (c.last_hb = now(UTC))
     return ok
 end
 

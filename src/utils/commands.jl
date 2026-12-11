@@ -38,7 +38,7 @@ function Command(;
     separator::StringOrChar=' ',
     pattern::Regex=defaultpattern(name, length(parsers), separator),
     allowed::Vector{<:Integer}=Snowflake[],
-    permissions::Integer=PERM_NONE,
+    permissions::Union{Integer, Permission}=PERM_NONE,
     cooldown::Nullable{Period}=nothing,
     fallback_parsers::Function=donothing,
     fallback_allowed::Function=donothing,
@@ -48,6 +48,7 @@ function Command(;
     remaining::Nullable{Int}=nothing,
     timeout::Nullable{Period}=nothing,
 )
+    permissions = Permissions(permissions)
     fbs = [fallback_parsers, fallback_allowed, fallback_permissions, fallback_cooldown]
     if any(f -> !hasmethod(f, (Client, Message)), fbs)
         throw(ArgumentError("Fallback handlers must accept (::Client, Message)"))
@@ -109,6 +110,10 @@ function Command(;
         if member !== nothing && permissions != PERM_NONE
             guild = message_guild(c, e.message)
             channel = fetch(get_channel(c, e.message.channel_id))
+            # Threads have no overwrites: their parent channel's apply.
+            if channel.ok && isthread(channel.val) && coalesce(channel.val.parent_id, nothing) !== nothing
+                channel = fetch(get_channel(c, channel.val.parent_id))
+            end
             if guild !== nothing && channel.ok
                 user_perms = permissions_in(member, guild, channel.val)
                 user_perms & permissions == permissions || return FB_PERMISSIONS
@@ -212,7 +217,7 @@ end
         separator::StringOrChar=' ',
         pattern::Regex=defaultpattern(name, length(parsers), separator),
         allowed::Vector{<:Integer}=Snowflake[],
-        permissions::Integer=PERM_NONE,
+        permissions::Union{Integer, Permission}=PERM_NONE,
         cooldown::Nullable{Period}=nothing,
         fallback_parsers::Function=donothing,
         fallback_allowed::Function=donothing,
@@ -249,7 +254,8 @@ before being passed into the handler. For repeating arguments, see [`Splat`](@re
 ### Authorization + Required Permissions
 The `allowed` keyword specifies [`User`](@ref)s or [`Role`](@ref)s (by ID) that are allowed
 to use the command. The `permissions` keyword sets the minimum permissions that command
-callers must have.
+callers must have in the channel: a [`Permission`](@ref) such as `PERM_MANAGE_MESSAGES`, or
+several combined with `|`.
 
 ### Rate Limiting
 The `cooldown` keyword sets the rate at which a user can invoke the command. The default
@@ -296,7 +302,7 @@ function add_command!(
     separator::StringOrChar=' ',
     pattern::Regex=defaultpattern(name, length(parsers), separator),
     allowed::Vector{<:Integer}=Snowflake[],
-    permissions::Integer=PERM_NONE,
+    permissions::Union{Integer, Permission}=PERM_NONE,
     cooldown::Nullable{Period}=nothing,
     fallback_parsers::Function=donothing,
     fallback_allowed::Function=donothing,

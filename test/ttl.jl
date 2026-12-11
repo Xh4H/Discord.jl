@@ -48,6 +48,14 @@
     @test length(empty!(t)) == 0
 
     # Values are converted to the value type.
+    # Expired entries that are never read again are purged as the dictionary grows.
+    v = TTL{Snowflake, Int}(Millisecond(1))
+    for round in 1:20
+        foreach(i -> v[1000round + i] = i, 1:1000)
+        sleep(0.005)
+    end
+    @test length(v.dict) < 5000  # Not 20000.
+
     u = TTL{Snowflake, Nothing}(Minute(1))
     u[0x1] = nothing
     @test haskey(u, 0x1) && u[0x1] === nothing

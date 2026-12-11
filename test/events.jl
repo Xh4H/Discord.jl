@@ -256,6 +256,15 @@
         @test m.communication_disabled_until == DateTime(2026, 12, 12, 10)
         @test m.joined_at == joined
 
+        # GUILD_UPDATE has no channels or members: the cached ones are kept.
+        send("CHANNEL_CREATE", merge(fixture("channel_text"), D(; guild_id=string(gid))))
+        update = filter(p -> !(p.first in (:channels, :threads, :members, :presences)), fixture("guild"))
+        send("GUILD_UPDATE", merge(update, D(; name="Renamed")))
+        g = get(c.state, Guild; guild=gid)
+        @test g.name == "Renamed"
+        @test map(ch -> ch.id, g.channels) == [text]
+        @test uid in map(m -> m.user.id, g.members)
+
         # Reactions: custom emojis are matched by ID, not by name.
         msg = merge(fixture("message"), D(; reactions=[
             D(; count=2, me=false, emoji=D(; id="10", name="a")),
@@ -264,6 +273,12 @@
         ]))
         mid = snowflake(msg[:id])
         send("MESSAGE_CREATE", msg)
+        # Before READY, the bot user isn't known: reactions are still counted.
+        @test c.state.user === nothing
+        react = D(; user_id="1", channel_id=msg[:channel_id], message_id=msg[:id], emoji=D(; id="10", name="a"))
+        send("MESSAGE_REACTION_ADD", react)
+        @test c.state.messages[mid].reactions[1].count == 3
+        send("MESSAGE_REACTION_REMOVE", react)
         send("MESSAGE_REACTION_REMOVE", D(;
             user_id="1", channel_id=msg[:channel_id], message_id=msg[:id], emoji=D(; id="11", name="a"),
         ))

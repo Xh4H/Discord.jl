@@ -129,8 +129,8 @@ mutable struct Client
     gateway_url::Nullable{String}  # Cached gateway URL, for connecting from scratch.
     hb_interval::Int       # Milliseconds between heartbeats.
     hb_seq::Nullable{Int}  # Sequence value sent by Discord for resuming.
-    last_hb::DateTime      # Last heartbeat send.
-    last_ack::DateTime     # Last heartbeat ack.
+    last_hb::DateTime      # Last heartbeat sent, in UTC.
+    last_ack::DateTime     # Last heartbeat ACK, in UTC.
     version::Int           # Discord API version.
     state::State           # Client state, cached data, etc.
     shards::Int            # Number of shards in use.

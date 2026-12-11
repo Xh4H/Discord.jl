@@ -86,5 +86,21 @@
             roles=[everyone, admin])
         ch = channel([Overwrite(user_id, OT_MEMBER, PERM_NONE, perm(PERM_VIEW_CHANNEL))])
         @test permissions_in(member([0x4]), g2, ch) == PERM_ALL
+
+        # Implicit permissions: no viewing means nothing at all.
+        ch = channel([Overwrite(user_id, OT_MEMBER, PERM_NONE, perm(PERM_VIEW_CHANNEL))])
+        @test permissions_in(m, g, ch) == PERM_NONE
+        # No sending means no attaching (or embedding, mentioning everyone, TTS).
+        ch = channel([Overwrite(user_id, OT_MEMBER, perm(PERM_ATTACH_FILES), perm(PERM_SEND_MESSAGES))])
+        @test !has_permission(permissions_in(m, g, ch), PERM_ATTACH_FILES)
+        # A timed out member can only read; an expired timeout changes nothing.
+        timeout(until) = Member(; user=User(; id=user_id), roles=[mod_role], joined_at=now(),
+            deaf=false, mute=false, communication_disabled_until=until)
+        @test permissions_in(timeout(now(UTC) + Hour(1)), g, channel(Overwrite[])) ==
+            perm(PERM_VIEW_CHANNEL)
+        @test permissions_in(timeout(now(UTC) - Hour(1)), g, channel(Overwrite[])) ==
+            permissions_in(m, g, channel(Overwrite[]))
+        @test permissions_in(timeout(nothing), g, channel(Overwrite[])) ==
+            permissions_in(m, g, channel(Overwrite[]))
     end
 end

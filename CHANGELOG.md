@@ -166,3 +166,16 @@ no longer exists, and neither do many of its endpoints, fields and events.
 - `split_message` took minutes on long texts (it's linear now) and its doc examples didn't
   match its output.
 - Many more, found by testing against the documentation's examples and a live bot.
+- Every `GuildUpdate` emptied the cached guild's channels and members.
+- Messages cached with `CacheTTL` (the default for messages) and command cooldowns were
+  never purged once expired, so they grew for as long as the bot ran.
+- Reactions arriving before `Ready` threw in the cache handlers.
+- `add_command!(...; permissions=PERM_MANAGE_MESSAGES)` threw a `TypeError`: only integers
+  were accepted. In a thread, the parent channel's permissions are checked.
+- `permissions_in` applies Discord's implicit rules: no permissions without View Channel,
+  none of the sending permissions without Send Messages, and only reading while timed out.
+- `heartbeat_ping` could be negative, and heartbeat times used local time, so a daylight
+  saving change could look like a missed heartbeat ACK and force a reconnection.
+- A failed handshake left its WebSocket open (for every reconnection attempt).
+- A REST call could wait forever if reading the cache threw, or if a rate limit response had
+  headers that couldn't be read; such headers also stopped the route's queue for good.

@@ -124,7 +124,11 @@ end
 """
     permissions_in(m::Member, g::Guild, ch::DiscordChannel) -> Permissions
 
-Compute a [`Member`](@ref)'s [`Permission`](@ref)s in a [`DiscordChannel`](@ref).
+Compute a [`Member`](@ref)'s [`Permission`](@ref)s in a [`DiscordChannel`](@ref), with
+Discord's implicit rules: a member who can't view the channel has no permissions in it, one
+who can't send messages can't mention everyone, send TTS, attach files or embed links, and
+a timed out member can only view the channel and read its history. For a thread, pass its
+parent channel: threads have no overwrites of their own.
 More details [here](https://discord.com/developers/docs/topics/permissions#permission-overwrites).
 """
 function permissions_in(m::Member, g::Guild, ch::DiscordChannel)
@@ -162,6 +166,20 @@ function permissions_in(m::Member, g::Guild, ch::DiscordChannel)
         idx === nothing || apply(overwrites[idx])
     end
 
+    return implicit_permissions(perms, m)
+end
+
+const PERMS_READ = Permissions(PERM_VIEW_CHANNEL) | Permissions(PERM_READ_MESSAGE_HISTORY)
+const PERMS_NEED_SEND = |(Permissions.((
+    PERM_MENTION_EVERYONE, PERM_SEND_TTS_MESSAGES, PERM_ATTACH_FILES, PERM_EMBED_LINKS,
+))...)
+
+# Permissions that other permissions (or a timeout) take away.
+function implicit_permissions(perms::Permissions, m::Member)
+    until = coalesce(m.communication_disabled_until, nothing)
+    until !== nothing && until > now(UTC) && (perms &= PERMS_READ)
+    iszero(perms & Permissions(PERM_VIEW_CHANNEL)) && return PERM_NONE
+    iszero(perms & Permissions(PERM_SEND_MESSAGES)) && (perms &= ~PERMS_NEED_SEND)
     return perms
 end
 
@@ -413,13 +431,16 @@ end
 """
     heartbeat_ping(c::Client) -> Nullable{Period}
 
-Get the [`Client`](@ref)'s ping time to the gateway. If the client is not connected, or no
-heartbeats have been sent/acknowledged, `nothing` is returned.
+Get the [`Client`](@ref)'s ping time to the gateway: the time between the last heartbeat
+and its acknowledgement. If the client is not connected, or the last heartbeat isn't
+acknowledged yet, `nothing` is returned.
 """
 function heartbeat_ping(c::Client)
     isopen(c) || return nothing
-    zero = DateTime(0)
-    return c.last_hb == zero || c.last_ack == zero ? nothing : c.last_ack - c.last_hb
+    c.last_hb == DateTime(0) && return nothing
+    # Waiting for the ACK of the last heartbeat: the difference would be negative.
+    c.last_ack < c.last_hb && return nothing
+    return c.last_ack - c.last_hb
 end
 
 """

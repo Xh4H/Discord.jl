@@ -34,6 +34,16 @@
         enqueue!(f, l, :GET, "/foo")
         sleep(Millisecond(50))
         @test length(results) == 4
+
+        # Neither do rate limit headers it can't read. (A queue's task logs with the logger
+        # of the task that created it.)
+        bad() = HTTP.Response(200, ["X-RateLimit-Remaining" => "lots"])
+        logger = Test.TestLogger()
+        Base.CoreLogging.with_logger(() -> enqueue!(bad, l, :GET, "/bar"), logger)
+        enqueue!(f, l, :GET, "/bar")
+        sleep(Millisecond(50))
+        @test length(results) == 5
+        @test any(r -> occursin("rate limit headers", r.message), logger.logs)
     end
 
     @testset "Retrying after 429" begin
