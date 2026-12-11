@@ -7,6 +7,7 @@ export Client,
     DEFAULT_HANDLER_TAG
 
 include("limiter.jl")
+include("ttl.jl")
 include("state.jl")
 include("handlers.jl")
 

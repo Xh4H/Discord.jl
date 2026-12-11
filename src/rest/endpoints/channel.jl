@@ -84,7 +84,7 @@ function create_message(c::Client, channel::Integer; kwargs...)
         d = Dict(pairs(kwargs))
         file = pop!(d, :file)
         form = HTTP.Form(Dict("file" => file, "payload_json" => json(d)))
-        headers = Dict(HTTP.content_type(form))
+        headers = Dict("Content-Type" => HTTP.content_type(form))
         Response{Message}(c, :POST, endpoint; headers=headers, body=form)
     else
         Response{Message}(c, :POST, endpoint; body=kwargs)

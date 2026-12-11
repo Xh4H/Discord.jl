@@ -25,6 +25,9 @@ const OPCODES = Dict(
 
 struct Empty <: Exception end
 
+const WebSocket = HTTP.WebSockets.WebSocket
+const WebSocketError = HTTP.WebSockets.WebSocketError
+
 # Connection.
 
 """
@@ -56,7 +59,7 @@ function Base.open(c::Client; resume::Bool=false, delay::Period=Second(7))
     url = "$(data["url"])?v=$(c.version)&encoding=json"
     c.conn.v += 1
     @debug "Connecting to gateway" logkws(c; conn=c.conn.v, url=url)...
-    c.conn.io = opentrick(HTTP.WebSockets.open, url)
+    c.conn.io = HTTP.WebSockets.open(url)
 
     @debug "Receiving HELLO" logkws(c)...
     data, e = readjson(c.conn.io)
@@ -108,7 +111,7 @@ end
 
 Determine whether the [`Client`](@ref) is connected to the gateway.
 """
-Base.isopen(c::Client) = c.ready && c.conn.io !== nothing && isopen(c.conn.io)
+Base.isopen(c::Client) = c.ready && c.conn.io !== nothing && isopenio(c.conn.io)
 
 """
     close(c::Client)
@@ -121,10 +124,10 @@ function Base.close(c::Client; statuscode::Int=1000, zombie::Bool=false)
     if zombie
         # It seems that Discord doesn't send a closing frame for zombie connections
         # (which makes sense). However, close waits for one forever (see HTTP.jl#350).
-        @async close(c.conn.io; statuscode=statuscode)
+        @async closeio(c.conn.io, statuscode)
         sleep(1)
     else
-        close(c.conn.io; statuscode=statuscode)
+        closeio(c.conn.io, statuscode)
     end
 end
 
@@ -134,11 +137,14 @@ end
 Wait for an open [`Client`](@ref) to close.
 """
 function Base.wait(c::Client)
-    while isopen(c)
-        wait(c.conn.io.cond)
+    while true
+        while isopen(c)
+            sleep(1)
+        end
         # This is an arbitrary amount of time to wait,
         # but we want to wait long enough to potentially reconnect.
         sleep(10)
+        isopen(c) || break
     end
 end
 
@@ -425,8 +431,9 @@ end
 
 handle_specific_exception(::Client, ::Empty) = nothing
 handle_specific_exception(c::Client, ::EOFError) = reconnect(c)
-function handle_specific_exception(c::Client, e::HTTP.WebSockets.WebSocketError)
-    err = get(CLOSE_CODES, e.status, :UNKNOWN_ERROR)
+function handle_specific_exception(c::Client, e::WebSocketError)
+    code = e.message.code
+    err = get(CLOSE_CODES, code, :UNKNOWN_ERROR)
     if err === :NORMAL
         close(c)
     elseif err === :AUTHENTICATION_FAILED
@@ -439,7 +446,7 @@ function handle_specific_exception(c::Client, e::HTTP.WebSockets.WebSocketError)
         @error "Sharding required" logkws(c)...
         close(c)
     else
-        @debug "Gateway connection was closed" logkws(c; code=e.status, error=err)...
+        @debug "Gateway connection was closed" logkws(c; code=code, error=err)...
         reconnect(c)
     end
 end
@@ -450,10 +457,20 @@ end
 
 # Helpers.
 
+# Read one raw message: a whole WebSocket message, or whatever is available on other IO.
+readmsg(ws::WebSocket) = HTTP.WebSockets.receive(ws)
+readmsg(io) = readavailable(io)
+
+# Connection state and closing, for WebSockets and other IO.
+isopenio(ws::WebSocket) = !HTTP.WebSockets.isclosed(ws)
+isopenio(io) = isopen(io)
+closeio(ws::WebSocket, code::Int) = close(ws, HTTP.WebSockets.CloseFrameBody(code, ""))
+closeio(io, ::Int) = close(io)
+
 # Read a JSON message.
 function readjson(io)
     return try
-        data = readavailable(io)
+        data = readmsg(io)
         if isempty(data)
             nothing, Empty()
         else
@@ -466,6 +483,7 @@ end
 
 # Write a JSON message.
 writejson(::Nothing, body) = error("Tried to write to an uninitialized connection")
+writejson(ws::WebSocket, body) = HTTP.WebSockets.send(ws, json(body))
 writejson(io, body) = write(io, json(body))
 
 # Write a JSON message, but don't throw an exception.

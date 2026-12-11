@@ -5,9 +5,9 @@ using Distributed
 using HTTP
 using InteractiveUtils
 using JSON
-using OpenTrick
+using JSON: json
+using LRUCache
 using Setfield
-using TimeToLive
 
 const DISCORD_JL_VERSION = v"0.1.0"
 const API_VERSION = 6

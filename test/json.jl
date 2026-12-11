@@ -14,9 +14,9 @@
     @test val == [1, 2, 3]
     @test e === nothing
 
-    # writejson can throw.
+    # writejson can throw (NaN is not valid JSON).
     io = IOBuffer()
-    @test_throws ArgumentError writejson(io, @__MODULE__)
+    @test_throws ArgumentError writejson(io, NaN)
 
     io = IOBuffer()
     writejson(io, [1, 2, 3])
@@ -29,7 +29,7 @@
 
     # The try version just returns the exception and backtrace.
     io = IOBuffer()
-    e, bt = trywritejson(io, @__MODULE__)
+    e, bt = trywritejson(io, NaN)
     @test e isa ArgumentError
 
     io = IOBuffer()

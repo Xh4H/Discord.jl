@@ -63,7 +63,7 @@ end
 Store(::CacheForever, V::Type) = Store(Dict{Snowflake, V}(), CacheForever())
 Store(::CacheNever, V::Type) = Store(Dict{Snowflake, V}(), CacheNever())
 Store(s::CacheTTL, V::Type) = Store(TTL{Snowflake, V}(s.ttl), s)
-Store(s::CacheLRU, V::Type) = Store(LRU{Snowflake, V}(s.size), s)
+Store(s::CacheLRU, V::Type) = Store(LRU{Snowflake, V}(; maxsize=s.size), s)
 Store(s::CacheFilter, V::Type) = Store(Dict{Snowflake, V}(), s)
 
 Base.eltype(s::Store) = eltype(s.data)
@@ -79,7 +79,7 @@ Base.iterate(s::Store, i) = iterate(s.data, i)
 Base.touch(s::Store, k) = nothing
 Base.delete!(s::Store, key) = (delete!(s.data, key); s)
 Base.empty!(s::Store) = (empty!(s.data); s)
-Base.filter!(f, s::Store) = (filter!(s.data); s)
+Base.filter!(f, s::Store) = (filter!(f, s.data); s)
 Base.setindex!(s::Store, value, key) = (setindex!(s.data, value, key); s)
 
 Base.touch(s::Store{<:AbstractDict, CacheTTL}, key) = touch(s.data, key)

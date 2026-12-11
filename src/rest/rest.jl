@@ -77,7 +77,7 @@ API endpoint returns a `Future` which will contain a value of this type. To retr
 - `val::Nullable{T}`: The object contained in the HTTP response. For example, for a
   call to [`get_channel_message`](@ref), this value will be a [`Message`](@ref).
 - `ok::Bool`: The state of the request. If `true`, then it is safe to access `val`.
-- `http_response::Nullable{HTTP.Messages.Response}`: The underlying HTTP response, if
+- `http_response::Nullable{HTTP.Response}`: The underlying HTTP response, if
   a request was made.
 - `exception::Nullable{Exception}`: The caught exception, if one is thrown.
 
@@ -96,21 +96,21 @@ guild = fetchval(create_guild(c; name="foo"))
 struct Response{T}
     val::Nullable{T}
     ok::Bool
-    http_response::Nullable{HTTP.Messages.Response}
+    http_response::Nullable{HTTP.Response}
     exception::Nullable{Exception}
 end
 
 # HTTP response with no body.
-function Response{Nothing}(r::HTTP.Messages.Response)
+function Response{Nothing}(r::HTTP.Response)
     return Response{Nothing}(nothing, r.status < 300, r, nothing)
 end
 
 # HTTP response with body (maybe).
-function Response{T}(c::Client, r::HTTP.Messages.Response) where T
+function Response{T}(c::Client, r::HTTP.Response) where T
     r.status == 204 && return Response{T}(nothing, true, r, nothing)
     r.status >= 300 && return Response{T}(nothing, false, r, nothing)
 
-    data = if HTTP.header(r, "Content-Type") == "application/json"
+    data = if startswith(HTTP.header(r, "Content-Type"), "application/json")
         JSON.parse(String(copy(r.body)); dicttype=Dict{Symbol, Any})
     else
         copy(r.body)
@@ -187,7 +187,8 @@ function Response{T}(
             try
                 # Make an HTTP request, and generate a Response.
                 # If we hit an upstream rate limit, return the response immediately.
-                http_r = HTTP.request(args...; status_exception=false)
+                # Retries are disabled: rate limits (429) are handled by our own limiter.
+                http_r = HTTP.request(args...; status_exception=false, retries=0)
                 http_r.status == 429 && return http_r
                 r = Response{T}(c, http_r)
 
