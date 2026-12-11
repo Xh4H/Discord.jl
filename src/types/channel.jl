@@ -34,7 +34,7 @@ struct DiscordChannel
     guild_id::Optional{Snowflake}
     position::Optional{Int}
     permission_overwrites::Optional{Vector{Overwrite}}
-    name::Optional{String}
+    name::OptionalNullable{String}
     topic::OptionalNullable{String}
     nsfw::Optional{Bool}
     last_message_id::OptionalNullable{Snowflake}
@@ -44,7 +44,7 @@ struct DiscordChannel
     recipients::Optional{Vector{User}}
     icon::OptionalNullable{String}
     owner_id::Optional{Snowflake}
-    application_id::Optional{Snowflake}
+    application_id::OptionalNullable{Snowflake}
     parent_id::OptionalNullable{Snowflake}
     last_pin_timestamp::OptionalNullable{DateTime}  # Not supposed to be nullable.
 end

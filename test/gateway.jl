@@ -93,6 +93,8 @@
 
     @testset "Opcodes" begin
         c = testclient()
+        # The READY below is partial: don't let the default handlers try to parse it.
+        empty!(c.handlers)
         # Heartbeat requests are answered right away, with the last sequence number.
         c.hb_seq = 7
         handle_payload(c, Dict{Symbol, Any}(:op => 1, :d => nothing))

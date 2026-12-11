@@ -125,6 +125,53 @@ end
         return c.handlers[T][tag]
     end
 
+    @testset "World age" begin
+        # Handlers defined after the dispatching task started must still be called,
+        # e.g. a handler added in the REPL after open(c).
+        empty!(c.handlers)
+        seen = Channel{Any}(1)
+        payloads = Channel{Dict{Symbol, Any}}(1)
+        loop = @async for data in payloads  # A long-lived task, like the read loop.
+            dispatch(c, data)
+        end
+        sleep(0.05)
+        h = @eval (c, e) -> put!($seen, e)  # Defined after the task started.
+        add_handler!(c, UnknownEvent, h)
+        put!(payloads, Dict{Symbol, Any}(:op => 0, :t => "TEST", :d => Dict{Symbol, Any}(), :s => nothing))
+        t = time()
+        while !isready(seen) && time() - t < 10
+            sleep(0.01)
+        end
+        @test isready(seen) && take!(seen) isa UnknownEvent
+        close(payloads)
+        empty!(c.handlers)
+    end
+
+    # Wait until a handler is registered by a task, however long compilation takes.
+    function waithandler(c, T, tag; timeout=30)
+        t = time()
+        while !(haskey(c.handlers, T) && haskey(c.handlers[T], tag)) && time() - t < timeout
+            sleep(0.001)
+        end
+        return c.handlers[T][tag]
+    end
+
+    @testset "World age" begin
+        # Handlers defined after the dispatching task started must still be callable,
+        # e.g. a handler added in the REPL after open(c).
+        empty!(c.handlers)
+        events = Channel{Function}(1)
+        seen = Channel{Any}(1)
+        loop = @async for f in events
+            f()
+        end
+        sleep(0.05)
+        @eval newhandler(c, e) = put!($seen, e)
+        add_handler!(c, TestEvent, Base.invokelatest(() -> newhandler))
+        put!(events, () -> Discord.dispatch(c, Dict{Symbol, Any}(:op => 0, :t => "TEST", :d => nothing, :s => nothing)))
+        close(events)
+    end
+
     @testset "Waiting" begin
         empty!(c.handlers)
         # Waiting needs a connected client: pretend to be connected.

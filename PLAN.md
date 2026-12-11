@@ -51,14 +51,21 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   which are handled. Queues are never removed (same as before).
 - Timestamps in fixtures/tests: Julia compile time makes short sleeps flaky; wait for
   conditions with a deadline instead (see `waitfor` in `test/ratelimits.jl`).
+- Doc examples omit real-world nulls. For Phase 2, check every field's nullability against the
+  docs tables (`?type` = nullable, `field?` = optional), not just the examples, and re-run
+  the live suite (it captures nothing to disk; use a scratch script for raw payloads).
+- Any user-supplied function called from a long-lived task needs `Base.invokelatest`
+  (Phase 4: interaction handlers, slash command callbacks).
 
 ## Status after Phase 1 (2026-12-11)
 
-- Suite: **401/401** on Julia 1.13.5 and 1.10.14 (offline; live tests are opt-in).
-- Verified without a token: bad tokens fail fast with a clear error on `open` and REST;
-  Discord's real 401 body parses into a `DiscordError`.
-- **Not yet verified live:** login, READY/GUILD_CREATE parsing, resume. Needs a bot token:
-  `DISCORD_TOKEN=... [DISCORD_TEST_CHANNEL=...] julia --project -e 'using Pkg; Pkg.test()'`
+- Suite: **404/404** offline on Julia 1.13.5 and 1.10.14; **422/422** with the live tests.
+- Verified live with the test bot (2 guilds): login, READY, every GUILD_CREATE parsed into
+  the cache, REST call + parsed error, presence update, forced resume (~0.6 s, same session),
+  heartbeat ACKs after resuming, no events left as `UnknownEvent`.
+- Live tests: `DISCORD_TOKEN=... [DISCORD_TEST_CHANNEL=...] julia --project -e 'using Pkg; Pkg.test()'`
+  (sending a message is still untested: no test channel given yet).
+- Bad tokens fail fast with a clear error on `open` and REST.
 
 ## Breaking changes so far (for the CHANGELOG)
 
@@ -143,7 +150,12 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
       test silently depended on it)
 - [x] Opt-in live test suite (`test/live.jl`): connect, READY, every GUILD_CREATE, REST call
       and error, optional message send, presence, resume, heartbeat after resume
-- [ ] **Run the live suite with a real bot token** (needs the user)
+- [x] Ran the live suite with the test bot. It found two bugs that the doc examples didn't:
+  - Real voice channels have `application_id: null` (and DM channels can have `name: null`):
+    every GUILD_CREATE failed to parse. Fixed in `DiscordChannel`.
+  - World age: tasks (and tasks they spawn) run in the world they started in, so handlers
+    defined after `open(c)` (e.g. in the REPL) threw `MethodError`. User callbacks and
+    rate-limited jobs are now called with `Base.invokelatest`. Regression test included.
 
 ## Phase 4: Interactions and application commands
 

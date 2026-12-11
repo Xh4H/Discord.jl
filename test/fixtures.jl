@@ -19,6 +19,13 @@
         end
         @test DiscordChannel(fixture("channel_text")).type === CT_GUILD_TEXT
         @test DiscordChannel(fixture("channel_voice")).type === CT_GUILD_VOICE
+        # Seen in real GUILD_CREATE payloads: null application_id (and null names in DMs).
+        d = fixture("channel_voice")
+        d[:application_id] = nothing
+        d[:name] = nothing
+        ch = DiscordChannel(d)
+        @test ch.application_id === nothing
+        @test ch.name === nothing
 
         m = Message(fixture("message"))
         @test m.author isa User

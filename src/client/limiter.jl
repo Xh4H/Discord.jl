@@ -54,7 +54,8 @@ function run_jobs(q::JobQueue, route::AbstractString, l::Limiter)
         while true
             wait_limits(q, route, l)
             r = try
-                f()
+                # The queue's task may be older than the job's function.
+                Base.invokelatest(f)
             catch e
                 @error "Rate limited job threw an exception" route exception=(e, catch_backtrace())
                 nothing

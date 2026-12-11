@@ -496,6 +496,8 @@ end
 # Event handlers.
 
 # Dispatch an event to its handlers.
+# Handlers are user functions that may be defined after the client connected, so they are
+# called with invokelatest: tasks spawned from the read loop run in the world it started in.
 function dispatch(c::Client, data::Dict)
     T = get(EVENT_TYPES, data[:t], UnknownEvent)
     handlers = allhandlers(c, T)
@@ -521,7 +523,7 @@ function dispatch(c::Client, data::Dict)
         dec!(h)
 
         pred = try
-            predicate(h)(c, evt)
+            Base.invokelatest(predicate(h), c, evt)
         catch e
             kws = logkws(c; event=T, handler=t, exception=(e, catch_backtrace()))
             @warn "Predicate function threw an exception" kws...
@@ -530,7 +532,7 @@ function dispatch(c::Client, data::Dict)
 
         if pred === true
             try
-                result = handler(h)(c, evt)
+                result = Base.invokelatest(handler(h), c, evt)
                 iscollecting(h) && push!(results(h), result)
             catch e
                 kws = logkws(c; event=T, handler=t, exception=(e, catch_backtrace()))
@@ -539,7 +541,7 @@ function dispatch(c::Client, data::Dict)
         else
             reason = pred in instances(FallbackReason) ? pred : FB_PREDICATE
             try
-                fallback(h, reason)(c, evt)
+                Base.invokelatest(fallback(h, reason), c, evt)
             catch e
                 kws = logkws(c; event=T, handler=t, exception=(e, catch_backtrace()))
                 @warn "Fallback function threw an exception" kws...
