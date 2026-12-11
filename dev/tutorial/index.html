@@ -1,138 +1,94 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Tutorial · Discord.jl</title><link href="https://cdnjs.cloudflare.com/ajax/libs/normalize/4.2.0/normalize.min.css" rel="stylesheet" type="text/css"/><link href="https://fonts.googleapis.com/css?family=Lato|Roboto+Mono" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.6.3/css/font-awesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/9.12.0/styles/default.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.2.0/require.min.js" data-main="../assets/documenter.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link href="../assets/documenter.css" rel="stylesheet" type="text/css"/></head><body><nav class="toc"><a href="../index.html"><img class="logo" src="../assets/logo.png" alt="Discord.jl logo"/></a><h1>Discord.jl</h1><select id="version-selector" onChange="window.location.href=this.value" style="visibility: hidden"></select><form class="search" id="search-form" action="../search/"><input id="search-query" name="q" type="text" placeholder="Search docs"/></form><ul><li><a class="toctext" href="../">Home</a></li><li><a class="toctext" href="../client/">Client</a></li><li><a class="toctext" href="../events/">Events</a></li><li><a class="toctext" href="../rest/">REST API</a></li><li><a class="toctext" href="../helpers/">Helpers</a></li><li><a class="toctext" href="../types/">Types</a></li><li class="current"><a class="toctext" href>Tutorial</a><ul class="internal"></ul></li></ul></nav><article id="docs"><header><nav><ul><li><a href>Tutorial</a></li></ul><a class="edit-page" href="https://github.com/Xh4H/Discord.jl/blob/master/docs/src/tutorial.md#L"><span class="fa"></span> Edit on GitHub</a></nav><hr/><div id="topbar"><span>Tutorial</span><a class="fa fa-bars" href="#"></a></div></header><h1><a class="nav-anchor" id="Tutorial-1" href="#Tutorial-1">Tutorial</a></h1><div class="admonition warning"><div class="admonition-title">Warning</div><div class="admonition-text"><p>This is outdated, the regular documentation is a better reference.</p></div></div><p><em>The completed and cleaned-up code can be found in <a href="https://github.com/Xh4H/Discord.jl/blob/master/examples/wager.jl"><code>wager.jl</code></a>.</em></p><p>In this tutorial, we&#39;re going to build a very basic currency/wager bot with Discord.jl. The bot will give users the following capabilities:</p><ul><li>Receive tokens from the bot on a regular interval</li><li>See their current token count</li><li>See a leaderboard of the top earners in the guild</li><li>Give tokens to other users by username</li><li>Wager tokens on a coin flip</li></ul><p>A couple of rules apply:</p><ul><li>Users cannot wager or give more tokens than they currently have (this means that users cannot go into debt)</li><li>Users cannot give tokens to users in a different guild</li></ul><p>Let&#39;s get started! First of all, we need to import Discord.jl, and we&#39;ll also start a <code>main</code> function which we&#39;ll add to as we go along.</p><pre><code class="language-julia">using Discord
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Tutorial · Discord.jl</title><meta name="title" content="Tutorial · Discord.jl"/><meta property="og:title" content="Tutorial · Discord.jl"/><meta property="twitter:title" content="Tutorial · Discord.jl"/><meta name="description" content="Documentation for Discord.jl."/><meta property="og:description" content="Documentation for Discord.jl."/><meta property="twitter:description" content="Documentation for Discord.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../"><img src="../assets/logo.png" alt="Discord.jl logo"/></a><div class="docs-package-name"><span class="docs-autofit"><a href="../">Discord.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><a class="tocitem" href="../client/">Client</a></li><li><a class="tocitem" href="../events/">Events</a></li><li><a class="tocitem" href="../interactions/">Interactions</a></li><li><a class="tocitem" href="../rest/">REST API</a></li><li><a class="tocitem" href="../helpers/">Helpers</a></li><li><a class="tocitem" href="../types/">Types</a></li><li class="is-active"><a class="tocitem" href>Tutorial</a><ul class="internal"><li><a class="tocitem" href="#Setting-up"><span>Setting up</span></a></li><li><a class="tocitem" href="#Connecting"><span>Connecting</span></a></li><li><a class="tocitem" href="#Keeping-score"><span>Keeping score</span></a></li><li><a class="tocitem" href="#Slash-commands"><span>Slash commands</span></a></li><li><a class="tocitem" href="#Options"><span>Options</span></a></li><li><a class="tocitem" href="#Buttons"><span>Buttons</span></a></li><li><a class="tocitem" href="#Running-the-bot"><span>Running the bot</span></a></li><li><a class="tocitem" href="#Going-further"><span>Going further</span></a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Tutorial</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Tutorial</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/Xh4H/Discord.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/Xh4H/Discord.jl/blob/master/docs/src/tutorial.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Tutorial"><a class="docs-heading-anchor" href="#Tutorial">Tutorial</a><a id="Tutorial-1"></a><a class="docs-heading-anchor-permalink" href="#Tutorial" title="Permalink"></a></h1><p>In this tutorial, we&#39;re going to build a small currency bot with Discord.jl. Members of a server get tokens over time, and the bot gives them slash commands to:</p><ul><li><code>/tokens</code>: see how many tokens they have</li><li><code>/leaderboard</code>: see who has the most tokens</li><li><code>/give</code>: give tokens to someone else</li><li><code>/wager</code>: bet tokens on a coin flip, with a button to play again</li></ul><p><em>The complete code is in <a href="https://github.com/Xh4H/Discord.jl/blob/master/examples/wager.jl"><code>examples/wager.jl</code></a>.</em></p><h2 id="Setting-up"><a class="docs-heading-anchor" href="#Setting-up">Setting up</a><a id="Setting-up-1"></a><a class="docs-heading-anchor-permalink" href="#Setting-up" title="Permalink"></a></h2><p>First, create the bot:</p><ol><li>Open the <a href="https://discord.com/developers/applications">Discord Developer Portal</a> and create a <strong>New Application</strong>.</li><li>In the <strong>Bot</strong> tab, click <strong>Reset Token</strong> and copy the token. Anyone with the token can control the bot: keep it out of your code (we&#39;ll read it from an environment variable) and out of version control.</li><li>In the <strong>OAuth2</strong> tab&#39;s URL generator, check the <code>bot</code> and <code>applications.commands</code> scopes, and the permissions the bot needs (here, <strong>Send Messages</strong>). Open the generated URL to add the bot to a server you manage.</li></ol><p>Then install Discord.jl, in Julia 1.10 or newer:</p><pre><code class="language-julia hljs">pkg&gt; add https://github.com/Xh4H/Discord.jl</code></pre><h2 id="Connecting"><a class="docs-heading-anchor" href="#Connecting">Connecting</a><a id="Connecting-1"></a><a class="docs-heading-anchor-permalink" href="#Connecting" title="Permalink"></a></h2><p>A <a href="../client/#Discord.Client"><code>Client</code></a> is a bot. <a href="../client/#Base.open"><code>open</code></a> connects it to the Discord gateway, which sends it <a href="../events/">events</a> as things happen, and <a href="../client/#Base.wait"><code>wait</code></a> blocks until it disconnects:</p><pre><code class="language-julia hljs">using Discord
 
-function main()
-    c = Client(ENV[&quot;DISCORD_TOKEN&quot;]; prefix=&#39;!&#39;)
-    # To be continued...
-end</code></pre><p>Next, let&#39;s think about how we want to maintain the state of our application. According to the requirements and rules outlined above, we need to track users by username and their token count, which is nonnegative, by guild. Therefore, our internal state representation is going to be a mapping from guild IDs to mappings from usernames to token counts via a <code>Dict{Discord.Snowflake, Dict{String, UInt}}</code>. In this example, we aren&#39;t particularly concerned with persistent storage so we&#39;ll just keep everything in memory.</p><pre><code class="language-julia">const TOKENS = Dict{Discord.Snowflake, Dict{String, UInt}}()</code></pre><p>Now, since this <code>Dict</code> starts off empty, how are we going to populate it with users? We can do this by defining a handler on <a href="../events/#Discord.GuildCreate"><code>GuildCreate</code></a>, whose <code>guild</code> field contains its own ID, as well as a list of <a href="../types/#Discord.Member"><code>Member</code></a>s, each of which contains a <a href="../types/#Discord.User"><code>User</code></a>, and therefore a username.</p><pre><code class="language-julia">const TOKEN_START = 100
+c = Client(ENV[&quot;DISCORD_TOKEN&quot;])
+add_handler!(c, Ready) do c, e
+    println(&quot;Logged in as $(e.user.username), in $(length(e.guilds)) servers&quot;)
+end
+open(c)
+wait(c)</code></pre><p>The gateway only sends the events of the <a href="../client/#Discord.Intent"><code>Intent</code></a>s that the bot asks for. By default, a <code>Client</code> asks for <a href="../client/#Discord.INTENTS_DEFAULT"><code>INTENTS_DEFAULT</code></a>: everything except the <em>privileged</em> intents, which are member lists and presences, and the content of messages. To use those, enable them in the <strong>Bot</strong> tab of the Developer Portal, and ask for them:</p><pre><code class="language-julia hljs">c = Client(ENV[&quot;DISCORD_TOKEN&quot;]; intents=INTENTS_DEFAULT | INTENT_MESSAGE_CONTENT)</code></pre><p>Our bot needs none of them: slash commands bring everything they need with them. That&#39;s one of the reasons why they are the way to go for new bots.</p><h2 id="Keeping-score"><a class="docs-heading-anchor" href="#Keeping-score">Keeping score</a><a id="Keeping-score-1"></a><a class="docs-heading-anchor-permalink" href="#Keeping-score" title="Permalink"></a></h2><p>The bot keeps everyone&#39;s tokens in a <code>Dict</code>, by server (<a href="../types/#Discord.Guild"><code>Guild</code></a>) and by user. To keep things simple, the tokens live in memory only and are lost when the bot stops.</p><pre><code class="language-julia hljs">using Dates
 
-function add_users(c::Client, e::GuildCreate)
-    if !haskey(TOKENS, e.guild.id)
-        TOKENS[e.guild.id] = Dict()
-    end
-
-    guild = TOKENS[e.guild.id]
-
-    for m in e.guild.members
-        if !haskey(guild, m.user.username)
-            guild[m.user.username] = TOKEN_START
-        end
-    end
-end</code></pre><p>Let&#39;s add that handler to our <a href="../client/#Discord.Client"><code>Client</code></a>, and connect to the gateway with <a href="../client/#Base.open"><code>open</code></a>:</p><pre><code class="language-julia">function main()
-    # ...
-    add_handler!(c, GuildCreate, add_users)
-    open(c)
-end</code></pre><p>With that taken care of, we can start distributing tokens. First, we need to decide how often to distribute tokens, and how many should be given.</p><pre><code class="language-julia">using Dates
-
+const TOKEN_START = 100
+const TOKEN_INCREMENT = 10
 const TOKEN_INTERVAL = Minute(30)
-const TOKEN_INCREMENT = 100</code></pre><p>Now, we can write a function to give out tokens on this interval, and get it running in the background.</p><pre><code class="language-julia">function distribute_tokens(c::Client)
+
+# Guild ID =&gt; user ID =&gt; token count.
+const TOKENS = Dict{Snowflake, Dict{Snowflake, Int}}()
+
+# The token counts of a guild&#39;s members.
+balances(guild::Snowflake) = get!(Dict{Snowflake, Int}, TOKENS, guild)
+# A member&#39;s token count. Members start with TOKEN_START tokens.
+tokens(guild::Snowflake, user::Snowflake) = get!(balances(guild), user, TOKEN_START)</code></pre><p>Every so often, everyone who has played gets more tokens. This runs in the background for as long as the client is connected:</p><pre><code class="language-julia hljs">function distribute_tokens(c::Client)
     while isopen(c)
-        for g in keys(TOKENS)
-            for u in keys(g)
-                g[u] += TOKEN_INCREMENT
-            end
-        end
         sleep(TOKEN_INTERVAL)
+        for guild in values(TOKENS), user in keys(guild)
+            guild[user] += TOKEN_INCREMENT
+        end
     end
+end</code></pre><h2 id="Slash-commands"><a class="docs-heading-anchor" href="#Slash-commands">Slash commands</a><a id="Slash-commands-1"></a><a class="docs-heading-anchor-permalink" href="#Slash-commands" title="Permalink"></a></h2><p>A slash command is defined with <a href="../interactions/#Discord.add_slash_command!"><code>add_slash_command!</code></a>: a name, a description, and the function that handles it. The handler gets the client and an <a href="../types/#Discord.Interaction"><code>Interaction</code></a>, which says who used the command (<a href="../interactions/#Discord.invoker"><code>invoker</code></a>), where (<code>i.guild_id</code>) and with which options (<a href="../interactions/#Discord.option"><code>option</code></a>). It must answer within 3 seconds; <a href="../helpers/#Discord.reply"><code>reply</code></a> answers with a message, which can be <em>ephemeral</em>: only the user who used the command sees it.</p><pre><code class="language-julia hljs">function show_tokens(c::Client, i::Interaction)
+    reply(c, i, &quot;You have $(tokens(i.guild_id, invoker(i).id)) tokens.&quot;; ephemeral=true)
 end
 
-function main()
-    # ...
-    @async distribute_tokens()
-end</code></pre><p>Next, we need to let users see their token count. We can do this by adding a few helpers, and a <em>command</em> via <a href="../client/#Discord.add_command!"><code>add_command!</code></a>.</p><pre><code class="language-julia"># Insert a guild and/or user from a message into the token cache if they don&#39;t exist.
-function ensure_updated(m::Message)
-    if !haskey(TOKENS, m.guild_id)
-        TOKENS[m.guild_id] = Dict()
-    end
-    if !haskey(TOKENS[m.guild_id], m.author.username)
-        TOKENS[m.guild_id][m.author.username] = TOKEN_START
-    end
+add_slash_command!(c, &quot;tokens&quot;, &quot;See how many tokens you have&quot;, show_tokens)</code></pre><p>The leaderboard mentions users, which Discord shows as their names. Mentions also notify users, unless the message&#39;s <code>allowed_mentions</code> say otherwise:</p><pre><code class="language-julia hljs">function show_leaderboard(c::Client, i::Interaction)
+    top = first(sort(collect(balances(i.guild_id)); by=last, rev=true), 10)
+    isempty(top) &amp;&amp; return reply(c, i, &quot;Nobody has played yet.&quot;)
+    lines = [&quot;$n. &lt;@$user&gt;: $count&quot; for (n, (user, count)) in enumerate(top)]
+    reply(c, i, join(lines, &quot;\n&quot;); allowed_mentions=(; parse=[]))
 end
 
-# Get the token count for the user who sent a message.
-token_count(m::Message) = get(get(TOKENS, m.guild_id, Dict()), m.author.username, 0)
-
-function reply_token_count(c::Client, m::Message)
-    ensure_updated(m)
-    reply(c, m, &quot;You have $(token_count(m)) tokens.&quot;)
-end
-
-function main()
-    # ...
-    add_command!(c, :count, reply_token_count)
-end</code></pre><p>When a user types &quot;!count&quot;, the bot will reply with their token count. Next, we can easily implement the guild leaderboard for the &quot;!leaderboard&quot; command.</p><pre><code class="language-julia">function reply_token_leaderboard(c::Client, m::Message)
-    ensure_updated(m)
-
-    # Get user =&gt; token count pairs by token count in descending order.
-    sorted = sort(collect(TOKENS[m.guild_id]); by=p -&gt; p.second, rev=true)
-
-    entries = String[]
-    for i in 1:min(10, length(sorted))  # Display at most 10.
-        user, tokens = sorted[i]
-        push!(entries, &quot;$user: $tokens&quot;)
-    end
-
-    reply(c, m, join(entries, &quot;\n&quot;))
-end
-
-function main()
-    # ...
-    add_command!(c, :leaderboard, reply_token_leaderboard)
-end</code></pre><p>Next, we can implement the sending of tokens between users. We need to do a few new things:</p><ul><li>Parse the number of tokens and the recipient from the command</li><li>Check that the user sending the tokens has enough to send</li><li>Check that both users are in the same guild</li></ul><pre><code class="language-julia">function send_tokens(c::Client, m::Message)
-    ensure_updated(m)
-
-    words = split(m.content)
-    if length(words) &lt; 3
-        return reply(c, m, &quot;Invalid !send command.&quot;)
-    end
-
-    tokens = tryparse(UInt, words[2])
-    tokens === nothing &amp;&amp; return reply(c, m, &quot;&#39;$(words[2])&#39; is not a valid number.&quot;)
-
-    recipient = words[3]
-    if !haskey(TOKENS[m.guild_id], recipient)
-        return reply(c, m, &quot;Couldn&#39;t find user &#39;$recipient&#39; in this guild.&quot;)
-    end
-    if token_count(m) &lt; tokens
-        return reply(c, m, &quot;You don&#39;t have enough tokens to give.&quot;)
-    end
-
-    TOKENS[m.guild_id][m.author.username] -= tokens
-    TOKENS[m.guild_id][recipient] += tokens
-    reply(c, m, &quot;You sent $tokens tokens to $recipient.&quot;)
-end
-
-function main()
-    # ...
-    add_command!(c, :send, send_tokens)
-end</code></pre><p>Easy! And last but not least, we&#39;ll add the wagering command.</p><pre><code class="language-julia">function wager_tokens(c::Client, m::Message)
-    ensure_updated(m)
-
-    words = split(m.content)
-    if length(words) &lt; 2
-        return reply(c, m, &quot;Invalid !wager command.&quot;)
-    end
-
-    tokens = try
-        parse(UInt, words[2])
-    catch
-        return reply(c, m, &quot;&#39;$(words[2])&#39; is not a valid number of tokens.&quot;)
-    end
-    if token_count(m) &lt; tokens
-        return reply(c, m, &quot;You don&#39;t have enough tokens to wager.&quot;)
-    end
-
-    if rand() &gt; 0.5
-        TOKENS[m.guild_id][m.author.username] += tokens
-        reply(c, m, &quot;You win!&quot;)
+add_slash_command!(c, &quot;leaderboard&quot;, &quot;See who has the most tokens&quot;, show_leaderboard)</code></pre><h2 id="Options"><a class="docs-heading-anchor" href="#Options">Options</a><a id="Options-1"></a><a class="docs-heading-anchor-permalink" href="#Options" title="Permalink"></a></h2><p><code>/give</code> takes two options: a user and a number of tokens. Each is an <a href="../types/#Discord.ApplicationCommandOption"><code>ApplicationCommandOption</code></a>. Discord checks them before the command reaches the bot: users can only pick a member, and only type a whole number of at least 1.</p><pre><code class="language-julia hljs">add_slash_command!(c, &quot;give&quot;, &quot;Give tokens to someone&quot;, give_tokens; options=[
+    ApplicationCommandOption(; type=OPT_USER, name=&quot;user&quot;, description=&quot;Who to give tokens to&quot;, required=true),
+    ApplicationCommandOption(; type=OPT_INTEGER, name=&quot;amount&quot;, description=&quot;How many&quot;, required=true, min_value=1),
+])</code></pre><p>A user option&#39;s value is the user&#39;s ID. The user itself is in the interaction&#39;s resolved data, which tells us whether it&#39;s a bot:</p><pre><code class="language-julia hljs">function give_tokens(c::Client, i::Interaction)
+    sender = invoker(i).id
+    recipient = parse(Snowflake, option(i, &quot;user&quot;))
+    amount = option(i, &quot;amount&quot;)
+    if i.data.resolved.users[recipient].bot === true
+        reply(c, i, &quot;Bots don&#39;t need tokens.&quot;; ephemeral=true)
+    elseif recipient == sender
+        reply(c, i, &quot;You can&#39;t give tokens to yourself.&quot;; ephemeral=true)
+    elseif tokens(i.guild_id, sender) &lt; amount
+        reply(c, i, &quot;You don&#39;t have enough tokens.&quot;; ephemeral=true)
     else
-        TOKENS[m.guild_id][m.author.username] -= tokens
-        reply(c, m, &quot;You lose.&quot;)
+        balances(i.guild_id)[sender] -= amount
+        balances(i.guild_id)[recipient] = tokens(i.guild_id, recipient) + amount
+        reply(c, i, &quot;&lt;@$sender&gt; gave $amount tokens to &lt;@$recipient&gt;.&quot;)
     end
+end</code></pre><h2 id="Buttons"><a class="docs-heading-anchor" href="#Buttons">Buttons</a><a id="Buttons-1"></a><a class="docs-heading-anchor-permalink" href="#Buttons" title="Permalink"></a></h2><p><code>/wager</code> flips a coin. Its answer comes with a button, so that anyone can wager the same amount with one click. <a href="../interactions/#Discord.button"><code>button</code></a>s go in an <a href="../interactions/#Discord.action_row"><code>action_row</code></a>, in the message&#39;s <code>components</code>. The <code>custom_id</code> of the button tells the bot what to do when it&#39;s clicked; here it holds the amount.</p><p>The function <code>wager</code> returns the message to send, as keywords for <a href="../interactions/#Discord.respond"><code>respond</code></a>:</p><pre><code class="language-julia hljs">function wager(guild::Snowflake, user::Snowflake, amount::Int)
+    tokens(guild, user) &lt; amount &amp;&amp; return (; content=&quot;You don&#39;t have enough tokens.&quot;, ephemeral=true)
+    won = rand(Bool)
+    balances(guild)[user] += won ? amount : -amount
+    result = won ? &quot;won&quot; : &quot;lost&quot;
+    return (;
+        content=&quot;&lt;@$user&gt; wagered $amount tokens and $(result)! They have $(tokens(guild, user)) now.&quot;,
+        allowed_mentions=(; parse=[]),
+        components=[action_row(button(; label=&quot;Wager $amount&quot;, custom_id=&quot;wager:$amount&quot;, emoji=&quot;🪙&quot;))],
+    )
 end
 
-function main()
-    # ...
-    add_command!(c, :wager, wager_tokens)
+function wager_tokens(c::Client, i::Interaction)
+    respond(c, i; wager(i.guild_id, invoker(i).id, option(i, &quot;amount&quot;))...)
+end
+
+add_slash_command!(c, &quot;wager&quot;, &quot;Bet tokens on a coin flip&quot;, wager_tokens; options=[
+    ApplicationCommandOption(; type=OPT_INTEGER, name=&quot;amount&quot;, description=&quot;How many&quot;, required=true, min_value=1),
+])</code></pre><p>Clicks are interactions too. <a href="../interactions/#Discord.add_component_handler!"><code>add_component_handler!</code></a> handles the ones whose <code>custom_id</code> matches a string or a regular expression:</p><pre><code class="language-julia hljs">function wager_again(c::Client, i::Interaction)
+    amount = parse(Int, split(i.data.custom_id, &#39;:&#39;)[2])
+    respond(c, i; wager(i.guild_id, invoker(i).id, amount)...)
+end
+
+add_component_handler!(c, r&quot;^wager:\d+$&quot;, wager_again)</code></pre><h2 id="Running-the-bot"><a class="docs-heading-anchor" href="#Running-the-bot">Running the bot</a><a id="Running-the-bot-1"></a><a class="docs-heading-anchor-permalink" href="#Running-the-bot" title="Permalink"></a></h2><p>So far, the commands only exist in the bot. <a href="../interactions/#Discord.sync_commands!"><code>sync_commands!</code></a> sends them to Discord, once the client is connected. Commands are global by default, which can take a while to show up everywhere. While developing, define them in one server with the <code>guild</code> keyword instead: those are available immediately. And since this bot&#39;s commands only make sense in servers, <code>contexts=[ICT_GUILD]</code> hides them in direct messages.</p><p>Putting it all together:</p><pre><code class="language-julia hljs">function main()
+    c = Client(ENV[&quot;DISCORD_TOKEN&quot;]; presence=(; activities=[(; name=&quot;/wager&quot;, type=AT_GAME)]))
+    guild = haskey(ENV, &quot;DISCORD_GUILD&quot;) ? parse(Snowflake, ENV[&quot;DISCORD_GUILD&quot;]) : nothing
+    defaults = (; guild=guild, contexts=[ICT_GUILD])
+
+    add_slash_command!(c, &quot;tokens&quot;, &quot;See how many tokens you have&quot;, show_tokens; defaults...)
+    # ... and the other commands, with the same defaults.
+
+    open(c)
+    for (guild, r) in sync_commands!(c)
+        r.ok || @error &quot;Creating commands failed&quot; guild exception=r.exception
+    end
+    @async distribute_tokens(c)
     wait(c)
-end</code></pre><p>The <a href="../client/#Base.wait"><code>wait</code></a> command at the end of <code>main</code> blocks until the client disconnects.</p><p>And that&#39;s it! Run this <code>main</code> function with the <code>$DISCORD_TOKEN</code> environment variable set and see your bot in action.</p><div class="admonition note"><div class="admonition-title">Note</div><div class="admonition-text"><p>Plenty of corners were cut here, so please don&#39;t see this as best practices for bot creation! It&#39;s just meant to demonstrate some features and help you get your feet wet.</p></div></div><footer><hr/><a class="previous" href="../types/"><span class="direction">Previous</span><span class="title">Types</span></a></footer></article></body></html>
+end</code></pre><p>Run it with your token, and the ID of your server (right-click it in Discord and pick <strong>Copy Server ID</strong>; this needs the Developer Mode of Discord&#39;s advanced settings):</p><pre><code class="language-sh hljs">DISCORD_TOKEN=... DISCORD_GUILD=... julia --project examples/wager.jl</code></pre><p>Then type <code>/</code> in your server, and play!</p><h2 id="Going-further"><a class="docs-heading-anchor" href="#Going-further">Going further</a><a id="Going-further-1"></a><a class="docs-heading-anchor-permalink" href="#Going-further" title="Permalink"></a></h2><ul><li><a href="../interactions/">Interactions</a>: context menu commands, select menus, modals, autocomplete, and slow responses with <a href="../interactions/#Discord.defer"><code>defer</code></a>.</li><li><a href="../events/">Events</a>: react to what happens, e.g. new members or messages. Text commands with a prefix, such as <code>!help</code>, are made with <a href="../client/#Discord.add_command!"><code>add_command!</code></a>; they need the <code>MESSAGE_CONTENT</code> intent.</li><li><a href="../rest/">REST API</a>: everything else a bot can do, from sending files to creating threads and scheduled events.</li><li>The <a href="https://github.com/Xh4H/Discord.jl/tree/master/examples">examples</a>.</li></ul></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../types/">« Types</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 11 December 2026 19:56">Friday 11 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
