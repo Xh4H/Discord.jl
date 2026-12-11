@@ -1,4 +1,69 @@
-export fetchval
+export fetchval,
+    DiscordError
+
+"""
+An error response from the Discord REST API, stored in the `exception` field of a
+[`Response`](@ref).
+More details [here](https://discord.com/developers/docs/topics/opcodes-and-status-codes#json).
+
+## Fields
+- `status::Int`: The HTTP status code.
+- `code::Nullable{Int}`: Discord's JSON error code, e.g. `50013` (missing permissions).
+- `message::String`: A description of the error.
+- `errors::Nullable{Dict{String, Any}}`: Per-field errors, for invalid request bodies.
+"""
+struct DiscordError <: Exception
+    status::Int
+    code::Nullable{Int}
+    message::String
+    errors::Nullable{Dict{String, Any}}
+end
+
+function DiscordError(r::HTTP.Response)
+    text = bodytext(r)
+    body = try
+        JSON.parse(text; dicttype=Dict{String, Any})
+    catch
+        nothing
+    end
+    body isa AbstractDict || return DiscordError(r.status, nothing, text, nothing)
+    code = get(body, "code", nothing)
+    errors = get(body, "errors", nothing)
+    return DiscordError(
+        r.status,
+        code isa Integer ? Int(code) : nothing,
+        string(get(body, "message", "")),
+        errors isa AbstractDict ? errors : nothing,
+    )
+end
+
+function Base.showerror(io::IO, e::DiscordError)
+    print(io, "DiscordError: HTTP ", e.status)
+    e.code === nothing || print(io, ", code ", e.code)
+    isempty(e.message) || print(io, ": ", e.message)
+    e.errors === nothing && return
+    for (path, msg) in flatten_errors(e.errors)
+        print(io, "\n  ", isempty(path) ? "(request)" : path, ": ", msg)
+    end
+end
+
+# Get the body of a response as a string.
+bodytext(r::HTTP.Response) = r.body isa AbstractVector{UInt8} ? String(copy(r.body)) : string(something(r.body, ""))
+
+# Flatten nested form errors into ("path.to.field", "CODE: message") pairs.
+function flatten_errors(d::AbstractDict, prefix::AbstractString="")
+    out = Pair{String, String}[]
+    for (k, v) in d
+        if k == "_errors" && v isa AbstractVector
+            for err in v
+                push!(out, prefix => "$(get(err, "code", "")): $(get(err, "message", ""))")
+            end
+        elseif v isa AbstractDict
+            append!(out, flatten_errors(v, isempty(prefix) ? k : "$prefix.$k"))
+        end
+    end
+    return out
+end
 
 const SHOULD_SEND = Dict(:PATCH => true, :POST => true, :PUT => true)
 
@@ -79,7 +144,8 @@ API endpoint returns a `Future` which will contain a value of this type. To retr
 - `ok::Bool`: The state of the request. If `true`, then it is safe to access `val`.
 - `http_response::Nullable{HTTP.Response}`: The underlying HTTP response, if
   a request was made.
-- `exception::Nullable{Exception}`: The caught exception, if one is thrown.
+- `exception::Nullable{Exception}`: The caught exception, if one is thrown. For error
+  responses from Discord, this is a [`DiscordError`](@ref).
 
 ## Examples
 Multiple API calls which immediately return `Future`s and can be awaited:
@@ -100,15 +166,10 @@ struct Response{T}
     exception::Nullable{Exception}
 end
 
-# HTTP response with no body.
-function Response{Nothing}(r::HTTP.Response)
-    return Response{Nothing}(nothing, r.status < 300, r, nothing)
-end
-
 # HTTP response with body (maybe).
 function Response{T}(c::Client, r::HTTP.Response) where T
-    r.status == 204 && return Response{T}(nothing, true, r, nothing)
-    r.status >= 300 && return Response{T}(nothing, false, r, nothing)
+    r.status >= 300 && return Response{T}(nothing, false, r, DiscordError(r))
+    (r.status == 204 || T === Nothing) && return Response{T}(nothing, true, r, nothing)
 
     data = if startswith(HTTP.header(r, "Content-Type"), "application/json")
         JSON.parse(String(copy(r.body)); dicttype=Dict{Symbol, Any})
@@ -171,7 +232,7 @@ function Response{T}(
         url = "$DISCORD_API/v$(c.version)$endpoint"
         isempty(kwargs) || (url *= "?" * HTTP.escapeuri(kwargs))
         headers = merge(Dict(
-            "User-Agent" => "Discord.jl $DISCORD_JL_VERSION",
+            "User-Agent" => USER_AGENT,
             "Content-Type" => "application/json",
             "Authorization" => c.token,
         ), Dict(headers))

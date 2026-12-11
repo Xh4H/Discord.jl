@@ -116,13 +116,24 @@ end
         @test isexpired(c.handlers[TestEvent][:g])
     end
 
+    # Wait until a handler is registered by a task, however long compilation takes.
+    function waithandler(c, T, tag; timeout=30)
+        t = time()
+        while !(haskey(c.handlers, T) && haskey(c.handlers[T], tag)) && time() - t < timeout
+            sleep(0.001)
+        end
+        return c.handlers[T][tag]
+    end
+
     @testset "Waiting" begin
         empty!(c.handlers)
+        # Waiting needs a connected client: pretend to be connected.
+        c.conn.io = IOBuffer()
+        c.ready = true
 
         # Blocking handler with count should return when the count reaches 0.
         t = @async add_handler!(c, TestEvent, f; tag=:f, count=5, wait=true)
-        sleep(Millisecond(1))
-        h = c.handlers[TestEvent][:f]
+        h = waithandler(c, TestEvent, :f)
         @test iscollecting(h)
         push!(h.results, 1)
         put!(h, results(h))
@@ -133,8 +144,7 @@ end
 
         # Blocking handler with timeout should return when the timeout elapses.
         t = @async add_handler!(c, TestEvent, f; tag=:g, timeout=Second(1), wait=true)
-        sleep(Millisecond(1))
-        h = c.handlers[TestEvent][:g]
+        h = waithandler(c, TestEvent, :g)
         @test iscollecting(h)
         push!(h.results, 2)
         put!(h, results(h))
@@ -147,8 +157,7 @@ end
             c, TestEvent, f;
             tag=:i, count=1, timeout=Day(1), wait=true,
         )
-        sleep(Millisecond(1))
-        h = c.handlers[TestEvent][:i]
+        h = waithandler(c, TestEvent, :i)
         @test iscollecting(h)
         push!(h.results, 3)
         push!(h.results, 4)
@@ -157,6 +166,9 @@ end
         sleep(Millisecond(150))
         @test istaskdone(t)
         @test fetch(t) == Any[3, 4]
+
+        c.ready = false
+        c.conn.io = nothing
     end
 
     @testset "Handler collection" begin

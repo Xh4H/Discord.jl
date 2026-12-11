@@ -1,4 +1,5 @@
-export PERM_NONE,
+export Permissions,
+    PERM_NONE,
     PERM_ALL,
     has_permission,
     permissions_in,
@@ -24,59 +25,81 @@ const STYLES = [
 
 """
 Bitwise permission flags.
-More details [here](https://discordapp.com/developers/docs/topics/permissions#permissions-bitwise-permission-flags).
+More details [here](https://discord.com/developers/docs/topics/permissions#permissions-bitwise-permission-flags).
+
+Permission sets are [`Permissions`](@ref) (`UInt128`) values. Discord sends them as strings
+of arbitrary size; they are parsed into a fixed-size integer with room to grow.
 """
-@enum Permission::Int64 begin
-    PERM_CREATE_INSTANT_INVITE=1<<0
-    PERM_KICK_MEMBERS=1<<1
-    PERM_BAN_MEMBERS=1<<2
-    PERM_ADMINISTRATOR=1<<3
-    PERM_MANAGE_CHANNELS=1<<4
-    PERM_MANAGE_GUILD=1<<5
-    PERM_ADD_REACTIONS=1<<6
-    PERM_VIEW_AUDIT_LOG=1<<7
-    PERM_VIEW_CHANNEL=1<<10
-    PERM_SEND_MESSAGES=1<<11
-    PERM_SEND_TTS_MESSAGES=1<<12
-    PERM_MANAGE_MESSAGES=1<<13
-    PERM_EMBED_LINKS=1<<14
-    PERM_ATTACH_FILES=1<<15
-    PERM_READ_MESSAGE_HISTORY=1<<16
-    PERM_MENTION_EVERYONE=1<<17
-    PERM_USE_EXTERNAL_EMOJIS=1<<18
-    PERM_CONNECT=1<<20
-    PERM_SPEAK=1<<21
-    PERM_MUTE_MEMBERS=1<<22
-    PERM_DEAFEN_MEMBERS=1<<23
-    PERM_MOVE_MEMBERS=1<<24
-    PERM_USE_VAD=1<<25
-    PERM_PRIORITY_SPEAKER=1<<8
-    PERM_STREAM=1<<9
-    PERM_CHANGE_NICKNAME=1<<26
-    PERM_MANAGE_NICKNAMES=1<<27
-    PERM_MANAGE_ROLES=1<<28
-    PERM_MANAGE_WEBHOOKS=1<<29
-    PERM_MANAGE_EMOJIS=1<<30
-    PERM_USE_APPLICATION_COMMANDS=1<<31
-    PERM_REQUEST_TO_SPEAK=1<<32
-    PERM_MANAGE_EVENTS=1<<33
-    PERM_MANAGE_THREADS=1<<34
-    PERM_CREATE_PUBLIC_THREADS=1<<35
-    PERM_CREATE_PRIVATE_THREADS=1<<36
-    PERM_USE_EXTERNAL_STICKERS=1<<37
-    PERM_SEND_MESSAGES_IN_THREADS=1<<38
-    PERM_START_EMBEDDED_ACTIVITIES=1<<39
-    PERM_MODERATE_MEMBERS=1<<40
+@enum Permission::UInt128 begin
+    PERM_CREATE_INSTANT_INVITE=UInt128(1) << 0
+    PERM_KICK_MEMBERS=UInt128(1) << 1
+    PERM_BAN_MEMBERS=UInt128(1) << 2
+    PERM_ADMINISTRATOR=UInt128(1) << 3
+    PERM_MANAGE_CHANNELS=UInt128(1) << 4
+    PERM_MANAGE_GUILD=UInt128(1) << 5
+    PERM_ADD_REACTIONS=UInt128(1) << 6
+    PERM_VIEW_AUDIT_LOG=UInt128(1) << 7
+    PERM_PRIORITY_SPEAKER=UInt128(1) << 8
+    PERM_STREAM=UInt128(1) << 9
+    PERM_VIEW_CHANNEL=UInt128(1) << 10
+    PERM_SEND_MESSAGES=UInt128(1) << 11
+    PERM_SEND_TTS_MESSAGES=UInt128(1) << 12
+    PERM_MANAGE_MESSAGES=UInt128(1) << 13
+    PERM_EMBED_LINKS=UInt128(1) << 14
+    PERM_ATTACH_FILES=UInt128(1) << 15
+    PERM_READ_MESSAGE_HISTORY=UInt128(1) << 16
+    PERM_MENTION_EVERYONE=UInt128(1) << 17
+    PERM_USE_EXTERNAL_EMOJIS=UInt128(1) << 18
+    PERM_VIEW_GUILD_INSIGHTS=UInt128(1) << 19
+    PERM_CONNECT=UInt128(1) << 20
+    PERM_SPEAK=UInt128(1) << 21
+    PERM_MUTE_MEMBERS=UInt128(1) << 22
+    PERM_DEAFEN_MEMBERS=UInt128(1) << 23
+    PERM_MOVE_MEMBERS=UInt128(1) << 24
+    PERM_USE_VAD=UInt128(1) << 25
+    PERM_CHANGE_NICKNAME=UInt128(1) << 26
+    PERM_MANAGE_NICKNAMES=UInt128(1) << 27
+    PERM_MANAGE_ROLES=UInt128(1) << 28
+    PERM_MANAGE_WEBHOOKS=UInt128(1) << 29
+    PERM_MANAGE_GUILD_EXPRESSIONS=UInt128(1) << 30
+    PERM_USE_APPLICATION_COMMANDS=UInt128(1) << 31
+    PERM_REQUEST_TO_SPEAK=UInt128(1) << 32
+    PERM_MANAGE_EVENTS=UInt128(1) << 33
+    PERM_MANAGE_THREADS=UInt128(1) << 34
+    PERM_CREATE_PUBLIC_THREADS=UInt128(1) << 35
+    PERM_CREATE_PRIVATE_THREADS=UInt128(1) << 36
+    PERM_USE_EXTERNAL_STICKERS=UInt128(1) << 37
+    PERM_SEND_MESSAGES_IN_THREADS=UInt128(1) << 38
+    PERM_USE_EMBEDDED_ACTIVITIES=UInt128(1) << 39
+    PERM_MODERATE_MEMBERS=UInt128(1) << 40
+    PERM_VIEW_CREATOR_MONETIZATION_ANALYTICS=UInt128(1) << 41
+    PERM_USE_SOUNDBOARD=UInt128(1) << 42
+    PERM_CREATE_GUILD_EXPRESSIONS=UInt128(1) << 43
+    PERM_CREATE_EVENTS=UInt128(1) << 44
+    PERM_USE_EXTERNAL_SOUNDS=UInt128(1) << 45
+    PERM_SEND_VOICE_MESSAGES=UInt128(1) << 46
+    PERM_SET_VOICE_CHANNEL_STATUS=UInt128(1) << 48
+    PERM_SEND_POLLS=UInt128(1) << 49
+    PERM_USE_EXTERNAL_APPS=UInt128(1) << 50
+    PERM_PIN_MESSAGES=UInt128(1) << 51
+    PERM_BYPASS_SLOWMODE=UInt128(1) << 52
 end
 @boilerplate Permission :export
 
-const PERM_NONE = 0
-const PERM_ALL = |(Int.(instances(Permission))...)
+# Permissions are sent as strings.
+JSON.lower(x::Permission) = string(Permissions(x))
+@jsonenum Permission
+
+const PERM_NONE = Permissions(0)
+const PERM_ALL = |(Permissions.(instances(Permission))...)
+
+permissions(x::Permission) = Permissions(x)
 
 """
     has_permission(perms::Integer, perm::Permission) -> Bool
 
 Determine whether a bitwise OR of permissions contains one [`Permission`](@ref).
+`PERM_ADMINISTRATOR` implies every permission.
 
 ## Examples
 ```jldoctest; setup=:(using Discord)
@@ -91,51 +114,51 @@ true
 ```
 """
 function has_permission(perms::Integer, perm::Permission)
-    admin = perms & Int64(PERM_ADMINISTRATOR) == Int64(PERM_ADMINISTRATOR)
-    has = perms & Int64(perm) == Int64(perm)
-    return admin || has
+    perms = Permissions(perms)
+    admin = Permissions(PERM_ADMINISTRATOR)
+    p = Permissions(perm)
+    return perms & admin == admin || perms & p == p
 end
 
 """
-    permissions_in(m::Member, g::Guild, ch::DiscordChannel) -> Int64
+    permissions_in(m::Member, g::Guild, ch::DiscordChannel) -> Permissions
 
 Compute a [`Member`](@ref)'s [`Permission`](@ref)s in a [`DiscordChannel`](@ref).
+More details [here](https://discord.com/developers/docs/topics/permissions#permission-overwrites).
 """
 function permissions_in(m::Member, g::Guild, ch::DiscordChannel)
     !ismissing(m.user) && m.user.id == g.owner_id && return PERM_ALL
+    roles = coalesce(g.roles, Role[])
 
-    # Get permissions for @everyone.
-    idx = findfirst(r -> r.name == "@everyone", g.roles)
-    everyone = idx === nothing ? nothing : g.roles[idx]
-    perms = idx === nothing ? Int64(0) : everyone.permissions
-    perms & Int64(PERM_ADMINISTRATOR) == Int64(PERM_ADMINISTRATOR) && return PERM_ALL
-
-    roles = idx === nothing ? m.roles : [everyone.id; m.roles]
-
-    # Apply role overwrites.
-    for role in roles
-        idx = findfirst(
-            o -> o.type === OT_ROLE && o.id == role,
-            coalesce(ch.permission_overwrites, Overwrite[]),
-        )
-        if idx !== nothing
-            o = ch.permission_overwrites[idx]
-            perms &= ~o.deny
-            perms |= o.allow
+    # Base permissions: @everyone (whose ID is the guild ID), then the member's roles.
+    perms = PERM_NONE
+    for r in roles
+        if r.id == g.id || r.id in m.roles
+            perms |= coalesce(r.permissions, PERM_NONE)
         end
     end
+    has_permission(perms, PERM_ADMINISTRATOR) && return PERM_ALL
 
-    # Apply user-specific overwrite.
-    if !ismissing(m.user)
-        idx = findfirst(
-            o -> o.type === OT_MEMBER && o.id == m.user.id,
-            coalesce(ch.permission_overwrites, Overwrite[]),
-        )
-        if idx !== nothing
-            o = ch.permission_overwrites[idx]
-            perms &= ~o.deny
-            perms |= o.allow
+    overwrites = coalesce(ch.permission_overwrites, Overwrite[])
+    apply(o) = (perms = (perms & ~o.deny) | o.allow)
+
+    # Overwrites apply in order: @everyone, then all of the member's roles together,
+    # then the member.
+    idx = findfirst(o -> o.type === OT_ROLE && o.id == g.id, overwrites)
+    idx === nothing || apply(overwrites[idx])
+
+    allow, deny = PERM_NONE, PERM_NONE
+    for o in overwrites
+        if o.type === OT_ROLE && o.id in m.roles
+            allow |= o.allow
+            deny |= o.deny
         end
+    end
+    perms = (perms & ~deny) | allow
+
+    if !ismissing(m.user)
+        idx = findfirst(o -> o.type === OT_MEMBER && o.id == m.user.id, overwrites)
+        idx === nothing || apply(overwrites[idx])
     end
 
     return perms
@@ -185,9 +208,9 @@ function reply(
     at::Bool=false,
 )
     return if at && !ismissing(m.author)
-        create_message(c, m.channel_id; content=string(m.author), embed=embed)
+        create_message(c, m.channel_id; content=string(m.author), embeds=[embed])
     else
-        create_message(c, m.channel_id; embed=embed)
+        create_message(c, m.channel_id; embeds=[embed])
     end
 end
 
@@ -407,26 +430,24 @@ end
         c::Client,
         game::AbstractString;
         type::Union{ActivityType, Int}=AT_GAME,
-        since::Nullable{Int}=c.presence["since"],
         status::Union{PresenceStatus, AbstractString}=c.presence["status"],
-        afk::Bool=c.presence["afk"],
         kwargs...,
     ) -> Bool
 
-Shortcut for [`update_status`](@ref) to set the [`Client`](@ref)'s [`Activity`](@ref). Any
-additional keywords are passed into the `activity` section.
+Shortcut for [`update_presence`](@ref) to set the [`Client`](@ref)'s only
+[`Activity`](@ref). Any additional keywords are passed into the activity, e.g.
+`set_game(c, "Julia"; type=AT_STREAMING, url="https://...")`. For a custom status, use
+`set_game(c, "Custom Status"; type=AT_CUSTOM, state="...")`.
 """
 function set_game(
     c::Client,
     game::AbstractString;
     type::Union{ActivityType, Int}=AT_GAME,
-    since::Nullable{Int}=c.presence["since"],
     status::Union{PresenceStatus, AbstractString}=c.presence["status"],
-    afk::Bool=c.presence["afk"],
     kwargs...,
 )
-    activity = merge(Dict("name" => game, "type" => type), kwargs)
-    return update_status(c, since, activity, status, afk)
+    activity = merge(Dict{Symbol, Any}(:name => game, :type => type), Dict(kwargs))
+    return update_presence(c; activities=[activity], status=status)
 end
 
 """

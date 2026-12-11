@@ -7,6 +7,15 @@ const Snowflake = UInt64
 snowflake(s::Integer) = Snowflake(s)
 snowflake(s::AbstractString) = parse(Snowflake, s)
 
+"""
+A set of [`Permission`](@ref)s, combined with bitwise OR.
+Discord serializes permissions as strings of arbitrary size.
+"""
+const Permissions = UInt128
+
+permissions(x::AbstractString) = parse(Permissions, x)
+permissions(x::Integer) = Permissions(x)
+
 # TODO: Put these in helpers?
 snowflake2datetime(s::Snowflake) = unix2datetime(((s >> 22) + DISCORD_EPOCH) / 1000)
 worker_id(s::Snowflake) = (s & 0x3e0000) >> 17
@@ -20,16 +29,26 @@ datetime(d::DateTime) = d
 
 # Lower to something JSON-compatible.
 lowered(x::DateTime) = round(Int, datetime2unix(x))
+lowered(x::Permissions) = string(x)
 lowered(x::Union{Integer, Bool}) = x
 lowered(x::Vector) = lowered.(x)
 lowered(x::Nothing) = nothing
 lowered(x) = JSON.lower(x)
+
+# JSON.jl 1.x writes values through StructUtils.lower(style, x), whose built-in method for
+# Enums writes their names. Route our enums through JSON.lower instead.
+macro jsonenum(T)
+    quote
+        JSON.StructUtils.lower(::JSON.JSONStyle, x::$T) = JSON.lower(x)
+    end
+end
 
 # Define JSON.lower for a type.
 macro lower(T)
     if supertype(eval(T)) <: Enum{<:Integer}
         quote
             JSON.lower(x::$T) = Int(x)
+            @jsonenum $T
         end
     else
         quote
@@ -69,6 +88,7 @@ end
 # Compute the expression needed to extract field k from keywords.
 field(k::QuoteNode, ::Type{Any}) = :(kwargs[$k])
 field(k::QuoteNode, ::Type{Snowflake}) = :(snowflake(kwargs[$k]))
+field(k::QuoteNode, ::Type{Permissions}) = :(permissions(kwargs[$k]))
 field(k::QuoteNode, ::Type{DateTime}) = :(datetime(kwargs[$k]))
 field(k::QuoteNode, ::Type{T}) where T = :($T(kwargs[$k]))
 field(k::QuoteNode, ::Type{Vector{Snowflake}}) = :(snowflake.(kwargs[$k]))

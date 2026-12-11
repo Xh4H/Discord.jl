@@ -1,27 +1,33 @@
 export request_guild_members,
-    update_voice_status,
-    update_status,
+    update_voice_state,
     update_presence
 
-const conn_properties = Dict(
-    "\$os"      => string(Sys.KERNEL),
-    "\$browser" => "Discord.jl",
-    "\$device"  => "Discord.jl",
+const CONN_PROPERTIES = Dict(
+    "os"      => string(Sys.KERNEL),
+    "browser" => "Discord.jl",
+    "device"  => "Discord.jl",
 )
 
 const OPCODES = Dict(
-    0 =>  :DISPATCH,
-    1 =>  :HEARTBEAT,
-    2 =>  :IDENTIFY,
-    3 =>  :STATUS_UPDATE,
-    4 =>  :VOICE_STATUS_UPDATE,
-    6 =>  :RESUME,
-    7 =>  :RECONNECT,
-    8 =>  :REQUEST_GUILD_MEMBERS,
-    9 =>  :INVALID_SESSION,
+    0  => :DISPATCH,
+    1  => :HEARTBEAT,
+    2  => :IDENTIFY,
+    3  => :PRESENCE_UPDATE,
+    4  => :VOICE_STATE_UPDATE,
+    6  => :RESUME,
+    7  => :RECONNECT,
+    8  => :REQUEST_GUILD_MEMBERS,
+    9  => :INVALID_SESSION,
     10 => :HELLO,
     11 => :HEARTBEAT_ACK,
+    31 => :REQUEST_SOUNDBOARD_SOUNDS,
+    43 => :REQUEST_CHANNEL_INFO,
 )
+
+# Gateway sends allowed per connection per minute. Discord allows 120; heartbeats and
+# the handshake skip the limiter, so leave some room for them.
+const GATEWAY_SEND_LIMIT = 110
+const GATEWAY_SEND_WINDOW = 60.0
 
 struct Empty <: Exception end
 
@@ -37,73 +43,53 @@ Connect a [`Client`](@ref) to the Discord gateway.
 
 The `delay` keyword is the time between shards connecting. It can be increased from its
 default if you are using multiple shards and frequently experiencing invalid sessions upon
- connection.
+connection.
 """
 function Base.open(c::Client; resume::Bool=false, delay::Period=Second(7))
     isopen(c) && throw(ArgumentError("Client is already connected"))
     c.ready = false
+    c.conn.closing = false
+    resume = resume && !isempty(c.state.session_id) && c.state.resume_gateway_url !== nothing
 
-    # Clients can only identify once per 5 seconds.
+    # Shards must not identify at the same time.
     resume || sleep(c.shard * delay)
 
-    @debug "Requesting gateway URL" logkws(c; conn=undef)...
-    resp = try
-        HTTP.get("$DISCORD_API/v$(c.version)/gateway")
-    catch e
-        kws = logkws(c; conn=undef, exception=(e, catch_backtrace()))
-        @error "Getting gateway URL failed" kws...
-        rethrow(e)
-    end
-
-    data = JSON.parse(String(resp.body))
-    url = "$(data["url"])?v=$(c.version)&encoding=json"
+    base = resume ? c.state.resume_gateway_url : gateway_url(c)
+    url = "$base?v=$(c.version)&encoding=json"
     c.conn.v += 1
     @debug "Connecting to gateway" logkws(c; conn=c.conn.v, url=url)...
     c.conn.io = HTTP.WebSockets.open(url)
+    empty!(c.conn.sent)
 
     @debug "Receiving HELLO" logkws(c)...
     data, e = readjson(c.conn.io)
     e === nothing || throw(e)
     op = get(OPCODES, data[:op], data[:op])
-
     if op !== :HELLO
-        msg = "Expected opcode HELLO, received $op"
-        @error msg logkws(c)...
-        error(msg)
+        closeio(c.conn.io, 4000)
+        error("Expected opcode HELLO, received $op")
     end
     hello(c, data)
 
-    data = if resume
-        Dict("op" => 6, "d" => Dict(
-            "token" => c.token,
-            "session_id" => c.state.session_id,
-            "seq" => c.hb_seq,
-        ))
-    else
-        d = Dict("op" => 2, "s" => c.hb_seq, "d" => Dict(
-            "token" => c.token,
-            "properties" => conn_properties,
-        ))
-        isempty(c.presence) || (d["d"]["presence"] = c.presence)
-        c.shards > 1 && (d["d"]["shard"] = [c.shard, c.shards])
-        d
+    if !resume
+        # A new session starts its sequence from scratch.
+        c.hb_seq = nothing
     end
+    data = resume ? resume_payload(c) : identify_payload(c)
 
     op = resume ? :RESUME : :IDENTIFY
     @debug "Writing $op" logkws(c)...
-    try
-        writejson(c.conn.io, data)
-    catch e
-        kws = logkws(c; exception=(e, catch_backtrace()))
-        @error "Writing $op failed" kws...
-        rethrow(e)
-    end
+    writejson(c.conn.io, data)
+
+    c.last_hb = c.last_ack = DateTime(0)
+    c.ready = true
 
     @debug "Starting background maintenance tasks" logkws(c)...
-    @async heartbeat_loop(c)
-    @async read_loop(c)
+    v = c.conn.v
+    errormonitor(@async heartbeat_loop(c, v))
+    errormonitor(@async read_loop(c, v))
 
-    c.ready = true
+    return c
 end
 
 """
@@ -116,74 +102,120 @@ Base.isopen(c::Client) = c.ready && c.conn.io !== nothing && isopenio(c.conn.io)
 """
     close(c::Client)
 
-Disconnect the [`Client`](@ref) from the gateway.
+Disconnect the [`Client`](@ref) from the gateway. The session ends and the bot goes offline.
 """
-function Base.close(c::Client; statuscode::Int=1000, zombie::Bool=false)
-    isopen(c) || return
+function Base.close(c::Client)
+    c.conn.closing = true
+    disconnect(c, 1000)
+end
+
+# Close the connection without marking the client as closed on purpose.
+# Closing with 1000 or 1001 ends the session; any other code keeps it resumable.
+function disconnect(c::Client, code::Int)
+    was_open = isopen(c)
     c.ready = false
-    if zombie
-        # It seems that Discord doesn't send a closing frame for zombie connections
-        # (which makes sense). However, close waits for one forever (see HTTP.jl#350).
-        @async closeio(c.conn.io, statuscode)
-        sleep(1)
-    else
-        closeio(c.conn.io, statuscode)
+    was_open || return
+    try
+        closeio(c.conn.io, code)
+    catch e
+        @debug "Closing the connection failed" logkws(c; exception=e)...
     end
 end
 
 """
     wait(c::Client)
 
-Wait for an open [`Client`](@ref) to close.
+Wait until a [`Client`](@ref) is closed, either with [`close`](@ref) or because of an error
+that it can't recover from. Reconnections happen transparently.
 """
 function Base.wait(c::Client)
-    while true
-        while isopen(c)
-            sleep(1)
-        end
-        # This is an arbitrary amount of time to wait,
-        # but we want to wait long enough to potentially reconnect.
-        sleep(10)
-        isopen(c) || break
+    while !c.conn.closing
+        sleep(1)
     end
 end
+
+# Get the gateway URL, from the cache or from the API.
+function gateway_url(c::Client)
+    c.gateway_url === nothing || return c.gateway_url
+    resp = HTTP.get(
+        "$DISCORD_API/v$(c.version)/gateway/bot",
+        ["Authorization" => c.token, "User-Agent" => USER_AGENT];
+        status_exception=false,
+        retries=0,
+    )
+    if resp.status == 401
+        throw(ArgumentError("Discord rejected the bot token (401 Unauthorized)"))
+    elseif resp.status != 200
+        error("Getting the gateway URL failed: HTTP $(resp.status): $(String(resp.body))")
+    end
+    data = JSON.parse(String(resp.body))
+    limit = get(data, "session_start_limit", Dict())
+    if get(limit, "remaining", 1) == 0
+        reset = Millisecond(get(limit, "reset_after", 0))
+        @warn "No session starts remaining; identifying will fail" logkws(c; reset)...
+    end
+    c.gateway_url = data["url"]
+    return c.gateway_url
+end
+
+# The IDENTIFY payload, which starts a new session.
+function identify_payload(c::Client)
+    d = Dict(
+        "token" => gateway_token(c),
+        "intents" => c.intents,
+        "properties" => CONN_PROPERTIES,
+        "presence" => c.presence,
+    )
+    c.shards > 1 && (d["shard"] = [c.shard, c.shards])
+    return Dict("op" => 2, "d" => d)
+end
+
+# The RESUME payload, which continues the previous session.
+function resume_payload(c::Client)
+    return Dict("op" => 6, "d" => Dict(
+        "token" => gateway_token(c),
+        "session_id" => c.state.session_id,
+        "seq" => c.hb_seq,
+    ))
+end
+
+# The gateway takes the raw token, without the "Bot " prefix used by the REST API.
+gateway_token(c::Client) = chopprefix(c.token, "Bot ")
 
 # Gateway commands.
 
 """
     request_guild_members(
         c::Client,
-        guilds::Union{Integer, Vector{<:Integer};
-        query::AbstractString="",
+        guild::Integer;
+        query::Nullable{AbstractString}=nothing,
         limit::Int=0,
+        presences::Bool=false,
+        user_ids::Nullable{Vector{<:Integer}}=nothing,
+        nonce::Nullable{AbstractString}=nothing,
     ) -> Bool
 
-Request offline guild members of one or more [`Guild`](@ref)s. [`GuildMembersChunk`](@ref)
-events are sent by the gateway in response.
-More details [here](https://discordapp.com/developers/docs/topics/gateway#request-guild-members).
+Request members of a [`Guild`](@ref), by username prefix (`query`) or by ID (`user_ids`).
+With neither, all members are requested, which needs `INTENT_GUILD_MEMBERS`.
+[`GuildMembersChunk`](@ref) events are sent by the gateway in response.
+More details [here](https://discord.com/developers/docs/events/gateway-events#request-guild-members).
 """
 function request_guild_members(
     c::Client,
     guild::Integer;
-    query::AbstractString="",
+    query::Union{AbstractString, Nothing}=nothing,
     limit::Int=0,
+    presences::Bool=false,
+    user_ids::Union{AbstractVector{<:Integer}, Nothing}=nothing,
+    nonce::Union{AbstractString, Nothing}=nothing,
 )
-    return request_guild_members(c, [guild]; query=query, limit=limit)
-end
-
-function request_guild_members(
-    c::Client,
-    guilds::Vector{<:Integer};
-    query::AbstractString="",
-    limit::Int=0,
-)
-    e, bt = trywritejson(c.conn.io, Dict("op" => 8, "d" => Dict(
-        "guild_id" => guilds,
-        "query" => query,
-        "limit" => limit,
-    )))
-    show_gateway_error(c, e, bt)
-    return e === nothing
+    d = Dict{String, Any}("guild_id" => guild, "limit" => limit, "presences" => presences)
+    if user_ids === nothing || query !== nothing
+        d["query"] = something(query, "")
+    end
+    user_ids === nothing || (d["user_ids"] = user_ids)
+    nonce === nothing || (d["nonce"] = nonce)
+    return send_command(c, 8, d)
 end
 
 """
@@ -191,84 +223,108 @@ end
         c::Client,
         guild::Integer,
         channel::Nullable{Integer},
-        mute::Bool,
-        deaf::Bool,
+        mute::Bool=false,
+        deaf::Bool=false,
     ) -> Bool
 
-Join, move, or disconnect from a voice channel. A [`VoiceStateUpdate`](@ref) event is sent
-by the gateway in response.
-More details [here](https://discordapp.com/developers/docs/topics/gateway#update-voice-state).
+Join, move, or disconnect from (with `channel=nothing`) a voice channel. A
+[`VoiceStateUpdate`](@ref) event is sent by the gateway in response.
+More details [here](https://discord.com/developers/docs/events/gateway-events#update-voice-state).
 """
 function update_voice_state(
     c::Client,
     guild::Integer,
-    channel::Nullable{Integer},
-    mute::Bool,
-    deaf::Bool,
+    channel::Union{Integer, Nothing},
+    mute::Bool=false,
+    deaf::Bool=false,
 )
-    e, bt = trywritejson(c.conn.io, Dict("op" => 4, "d" => Dict(
+    return send_command(c, 4, Dict(
         "guild_id" => guild,
         "channel_id" => channel,
         "self_mute" => mute,
         "self_deaf" => deaf,
-    )))
+    ))
+end
+
+"""
+    update_presence(
+        c::Client;
+        status::Union{PresenceStatus, AbstractString}=c.presence["status"],
+        activities=c.presence["activities"],
+        since::Nullable{Int}=c.presence["since"],
+        afk::Bool=c.presence["afk"],
+    ) -> Bool
+
+Update the bot's presence. `activities` is a vector of [`Activity`](@ref)s (or `Dict`s or
+`NamedTuple`s with the same fields), a single activity, or `nothing` for none. Unspecified
+values are kept from the previous update, or from the `presence` keyword of the
+[`Client`](@ref). See also [`set_game`](@ref).
+More details [here](https://discord.com/developers/docs/events/gateway-events#update-presence).
+"""
+function update_presence(
+    c::Client;
+    status::Union{PresenceStatus, AbstractString}=c.presence["status"],
+    activities=c.presence["activities"],
+    since::Union{Int, Nothing}=c.presence["since"],
+    afk::Bool=c.presence["afk"],
+)
+    activities = if activities === nothing
+        []
+    elseif activities isa AbstractVector
+        activities
+    else
+        [activities]
+    end
+
+    # Keep these for the next update, and the next IDENTIFY.
+    c.presence["status"] = status
+    c.presence["activities"] = activities
+    c.presence["since"] = since
+    c.presence["afk"] = afk
+
+    return send_command(c, 3, c.presence)
+end
+
+# Send a gateway command, within the gateway rate limit.
+function send_command(c::Client, op::Int, d)
+    wait_send_limit(c)
+    e, bt = trywritejson(c.conn.io, Dict("op" => op, "d" => d))
     show_gateway_error(c, e, bt)
     return e === nothing
 end
 
-"""
-    update_status(
-        c::Client,
-        since::Nullable{Int},
-        activity::Nullable{Activity},
-        status::Union{PresenceStatus, AbstractString},
-        afk::Bool,
-    ) -> Bool
-
-Indicate a presence or status update. A [`PresenceUpdate`](@ref) event is sent by the
-gateway in response.
-More details [here](https://discordapp.com/developers/docs/topics/gateway#update-status).
-"""
-function update_status(
-    c::Client,
-    since::Nullable{Int},
-    game::Union{Dict, NamedTuple, Activity, Nothing},
-    status::Union{PresenceStatus, AbstractString},
-    afk::Bool,
-)
-    # Update defaults for future calls to set_game.
-    c.presence["since"] = since
-    c.presence["game"] = game
-    c.presence["status"] = status
-    c.presence["afk"] = afk
-
-    e, bt = trywritejson(c.conn.io, Dict("op" => 3, "d" => Dict(
-        "since" => since,
-        "game" => game,
-        "status" => status,
-        "afk" => afk,
-    )))
-    show_gateway_error(c, e, bt)
-    return e === nothing
+# Wait until another send fits in the gateway rate limit, and record it.
+function wait_send_limit(c::Client)
+    lock(c.conn.lock) do
+        sent = c.conn.sent
+        t = time()
+        filter!(s -> t - s < GATEWAY_SEND_WINDOW, sent)
+        if length(sent) >= GATEWAY_SEND_LIMIT
+            wait = GATEWAY_SEND_WINDOW - (t - first(sent))
+            @debug "Waiting for gateway rate limit" logkws(c; sleep=wait)...
+            sleep(wait)
+            popfirst!(sent)
+        end
+        push!(sent, time())
+    end
 end
 
 # Client maintenance.
 
-# Continuously send the heartbeat.
-function heartbeat_loop(c::Client)
-    v = c.conn.v
+# Send heartbeats until the connection changes or closes.
+function heartbeat_loop(c::Client, v::Int)
     try
-        sleep(rand(1:round(Int, c.hb_interval / 1000)))
-        heartbeat(c) || (isopen(c) && @error "Writing HEARTBEAT failed" logkws(c)...)
-
+        # The first heartbeat is sent after a random fraction of the interval.
+        sleep(rand() * c.hb_interval / 1000)
         while c.conn.v == v && isopen(c)
-            sleep(c.hb_interval / 1000)
-            if c.last_hb > c.last_ack && isopen(c) && c.conn.v == v
-                @debug "Encountered zombie connection" logkws(c)...
+            if c.last_hb > c.last_ack
+                # The previous heartbeat was never acknowledged: the connection is a zombie.
+                @warn "No heartbeat ACK received; reconnecting" logkws(c)...
                 reconnect(c; zombie=true)
-            elseif !heartbeat(c) && c.conn.v == v && isopen(c)
-                @error "Writing HEARTBEAT failed" logkws(c)...
+                break
             end
+            heartbeat(c) || (isopen(c) && @error "Writing HEARTBEAT failed" logkws(c)...)
+            sleep(c.hb_interval / 1000)
         end
         @debug "Heartbeat loop exited" logkws(c; conn=v)...
     catch e
@@ -277,9 +333,8 @@ function heartbeat_loop(c::Client)
     end
 end
 
-# Continuously read and respond to messages.
-function read_loop(c::Client)
-    v = c.conn.v
+# Read and respond to messages until the connection changes or closes.
+function read_loop(c::Client, v::Int)
     try
         while c.conn.v == v && isopen(c)
             data, e = readjson(c.conn.io)
@@ -289,25 +344,159 @@ function read_loop(c::Client)
                 else
                     @debug "Read failed, but the connection is outdated" logkws(c; error=e)...
                 end
-            elseif haskey(HANDLERS, data[:op])
-                @async HANDLERS[data[:op]](c, data)
             else
-                @warn "Unkown opcode" logkws(c; op=data[:op])...
+                handle_payload(c, data)
             end
         end
         @debug "Read loop exited" logkws(c; conn=v)...
     catch e
         kws = logkws(c; conn=v, exception=(e, catch_backtrace()))
         @warn "Read loop exited unexpectedly" kws...
-        c.ready && reconnect(c; zombie=true)
+        c.conn.v == v && !c.conn.closing && reconnect(c; zombie=true)
     end
+end
+
+# Handle one gateway payload. Control opcodes are handled in order, right away; events are
+# dispatched to handlers in the background.
+function handle_payload(c::Client, data::Dict)
+    op = get(OPCODES, data[:op], data[:op])
+    if op === :DISPATCH
+        s = get(data, :s, nothing)
+        s === nothing || (c.hb_seq = s)
+        if data[:t] == "READY"
+            # Needed for resuming, so store them even if the event fails to parse.
+            d = data[:d]
+            c.state.session_id = d[:session_id]
+            c.state.resume_gateway_url = d[:resume_gateway_url]
+        end
+        errormonitor(@async dispatch(c, data))
+    elseif op === :HEARTBEAT
+        heartbeat(c)
+    elseif op === :HEARTBEAT_ACK
+        c.last_ack = now()
+    elseif op === :RECONNECT
+        @debug "Received RECONNECT" logkws(c)...
+        reconnect(c; resume=true)
+    elseif op === :INVALID_SESSION
+        invalid_session(c, data)
+    elseif op === :HELLO
+        hello(c, data)
+    else
+        @warn "Unknown opcode" logkws(c; op=data[:op])...
+    end
+end
+
+# Send a heartbeat.
+function heartbeat(c::Client)
+    isopen(c) || return false
+    e, bt = trywritejson(c.conn.io, Dict("op" => 1, "d" => c.hb_seq))
+    show_gateway_error(c, e, bt)
+    ok = e === nothing
+    ok && (c.last_hb = now())
+    return ok
+end
+
+# Reconnect to the gateway, resuming the session if possible. Retries with backoff, and
+# starts a new session if resuming fails.
+function reconnect(c::Client; resume::Bool=true, zombie::Bool=false)
+    # Tasks share one thread, so this check-and-set can't be interleaved.
+    (c.conn.closing || c.conn.reconnecting) && return
+    c.conn.reconnecting = true
+    try
+        @info "Reconnecting" logkws(c; resume=resume, zombie=zombie)...
+        # Code 1006 closes without a close frame. Either way, the session stays resumable.
+        disconnect(c, zombie ? 1006 : 4000)
+
+        backoff = 1
+        while !c.conn.closing
+            try
+                open(c; resume=resume)
+                return
+            catch e
+                kws = logkws(c; resume=resume, exception=(e, catch_backtrace()))
+                @warn "Reconnecting failed; retrying in $backoff seconds" kws...
+                # Discord: if resuming fails, start a new session.
+                resume = false
+                sleep(backoff)
+                backoff = min(2backoff, 60)
+            end
+        end
+    finally
+        c.conn.reconnecting = false
+    end
+end
+
+# React to an invalid session.
+function invalid_session(c::Client, data::Dict)
+    resumable = data[:d] === true
+    @warn "Received INVALID_SESSION" logkws(c; resumable=resumable)...
+    sleep(1 + 4rand())
+    reconnect(c; resume=resumable)
+end
+
+# React to a hello message.
+hello(c::Client, data::Dict) = c.hb_interval = data[:d][:heartbeat_interval]
+
+# Error handling.
+
+# Close codes: name, and what to do. Anything else is resumable.
+const CLOSE_CODES = Dict(
+    4000 => (:UNKNOWN_ERROR, :resume),
+    4001 => (:UNKNOWN_OPCODE, :resume),         # Probably a library bug.
+    4002 => (:DECODE_ERROR, :resume),           # Probably a library bug.
+    4003 => (:NOT_AUTHENTICATED, :resume),      # Probably a library bug.
+    4004 => (:AUTHENTICATION_FAILED, :fatal),
+    4005 => (:ALREADY_AUTHENTICATED, :resume),  # Probably a library bug.
+    4007 => (:INVALID_SEQ, :identify),
+    4008 => (:RATE_LIMITED, :resume),
+    4009 => (:SESSION_TIMED_OUT, :identify),
+    4010 => (:INVALID_SHARD, :fatal),
+    4011 => (:SHARDING_REQUIRED, :fatal),
+    4012 => (:INVALID_API_VERSION, :fatal),
+    4013 => (:INVALID_INTENTS, :fatal),
+    4014 => (:DISALLOWED_INTENTS, :fatal),
+)
+
+const FATAL_MESSAGES = Dict(
+    :AUTHENTICATION_FAILED => "Authentication failed: the bot token is invalid",
+    :INVALID_SHARD => "Invalid shard",
+    :SHARDING_REQUIRED => "Sharding is required for this bot",
+    :INVALID_API_VERSION => "Invalid API version",
+    :INVALID_INTENTS => "Invalid intents",
+    :DISALLOWED_INTENTS => string(
+        "Disallowed intents: enable the privileged intents you requested ",
+        "(members, presences, message content) in the Developer Portal, ",
+        "or remove them from the Client's intents",
+    ),
+)
+
+# Deal with an error from reading a message.
+function handle_read_exception(c::Client, e::Exception)
+    @debug "Handling a $(typeof(e))" logkws(c; error=e)...
+    c.ready && !c.conn.closing && handle_specific_exception(c, e)
+end
+
+handle_specific_exception(::Client, ::Empty) = nothing
+function handle_specific_exception(c::Client, e::WebSocketError)
+    code = e.message.code
+    name, action = get(CLOSE_CODES, code, (:CLOSED, :resume))
+    if action === :fatal
+        @error FATAL_MESSAGES[name] logkws(c; code=code)...
+        close(c)
+    else
+        @debug "Gateway connection was closed" logkws(c; code=code, error=name)...
+        reconnect(c; resume=action === :resume)
+    end
+end
+function handle_specific_exception(c::Client, e::Exception)
+    @warn "Gateway connection failed" logkws(c; exception=e)...
+    reconnect(c)
 end
 
 # Event handlers.
 
 # Dispatch an event to its handlers.
 function dispatch(c::Client, data::Dict)
-    c.hb_seq = data[:s]
     T = get(EVENT_TYPES, data[:t], UnknownEvent)
     handlers = allhandlers(c, T)
     # If there are no handlers to call, don't bother parsing the event.
@@ -328,7 +517,7 @@ function dispatch(c::Client, data::Dict)
 
     for (t, h) in sort(handlers; by=p -> priority(p.second), rev=true)
         # TODO: There are race conditions here.
-        isexpired(h) && delete_handler!(c, eltype(h), tag)
+        isexpired(h) && delete_handler!(c, eltype(h), t)
         dec!(h)
 
         pred = try
@@ -336,7 +525,7 @@ function dispatch(c::Client, data::Dict)
         catch e
             kws = logkws(c; event=T, handler=t, exception=(e, catch_backtrace()))
             @warn "Predicate function threw an exception" kws...
-            return  # Predicate throws -> do nothing.
+            continue  # Predicate throws -> skip this handler.
         end
 
         if pred === true
@@ -357,102 +546,6 @@ function dispatch(c::Client, data::Dict)
             end
         end
     end
-end
-
-# Send a heartbeat.
-function heartbeat(c::Client, ::Dict=Dict())
-    isopen(c) || return false
-    e, bt = trywritejson(c.conn.io, Dict("op" => 1, "d" => c.hb_seq))
-    show_gateway_error(c, e, bt)
-    ok = e === nothing
-    ok && (c.last_hb = now())
-    return ok
-end
-
-# Reconnect to the gateway.
-function reconnect(c::Client, ::Dict=Dict(); resume::Bool=true, zombie::Bool=false)
-    @info "Reconnecting" logkws(c; resume=resume, zombie=zombie)...
-    try
-        close(c; zombie=zombie, statuscode=resume ? 4000 : 1000)
-    catch ex
-        @warn "Unable to close existing connection" ex
-    end
-    open(c; resume=resume)
-end
-
-# React to an invalid session.
-function invalid_session(c::Client, data::Dict)
-    @warn "Received INVALID_SESSION" logkws(c; resumable=data[:d])...
-    sleep(rand(1:5))
-    reconnect(c; resume=data[:d])
-end
-
-# React to a hello message.
-hello(c::Client, data::Dict) = c.hb_interval = data[:d][:heartbeat_interval]
-
-# React to a heartbeack ack.
-heartbeat_ack(c::Client, ::Dict) = c.last_ack = now()
-
-# Gateway opcodes => handler function.
-const HANDLERS = Dict(
-    0   => dispatch,
-    1   => heartbeat,
-    7   => reconnect,
-    9   => invalid_session,
-    10  => hello,
-    11  => heartbeat_ack,
-)
-
-# Error handling.
-
-const CLOSE_CODES = Dict(
-    1000 => :NORMAL,
-    4000 => :UNKNOWN_ERROR,
-    4001 => :UNKNOWN_OPCODE,         # Probably a library bug.
-    4002 => :DECODE_ERROR,           # Probably a library bug.
-    4003 => :NOT_AUTHENTICATED,      # Probably a library bug.
-    4004 => :AUTHENTICATION_FAILED,
-    4005 => :ALREADY_AUTHENTICATED,  # Probably a library bug.
-    4007 => :INVALID_SEQ,            # Probably a library bug.
-    4008 => :RATE_LIMITED,           # Probably a library bug.
-    4009 => :SESSION_TIMEOUT,
-    4010 => :INVALID_SHARD,
-    4011 => :SHARDING_REQUIRED,
-    4012 => :INVALID_API_VERSION,
-    4013 => :INVALID_INTENTS,
-    4014 => :DISALLOWED_INTENTS,
-)
-
-# Deal with an error from reading a message.
-function handle_read_exception(c::Client, e::Exception)
-    @debug "Handling a $(typeof(e))" logkws(c; error=e)...
-    c.ready && handle_specific_exception(c, e)
-end
-
-handle_specific_exception(::Client, ::Empty) = nothing
-handle_specific_exception(c::Client, ::EOFError) = reconnect(c)
-function handle_specific_exception(c::Client, e::WebSocketError)
-    code = e.message.code
-    err = get(CLOSE_CODES, code, :UNKNOWN_ERROR)
-    if err === :NORMAL
-        close(c)
-    elseif err === :AUTHENTICATION_FAILED
-        @error "Authentication failed" logkws(c)...
-        close(c)
-    elseif err === :INVALID_SHARD
-        @error "Invalid shard" logkws(c)...
-        close(c)
-    elseif err === :SHARDING_REQUIRED
-        @error "Sharding required" logkws(c)...
-        close(c)
-    else
-        @debug "Gateway connection was closed" logkws(c; code=code, error=err)...
-        reconnect(c)
-    end
-end
-function handle_specific_exception(c::Client, e::Exception)
-    @error sprint(showerror, e) logkws(c)...
-    isopen(c) || reconnect(c)
 end
 
 # Helpers.

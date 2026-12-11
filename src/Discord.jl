@@ -9,9 +9,12 @@ using JSON: json
 using LRUCache
 using Setfield
 
-const DISCORD_JL_VERSION = v"0.1.0"
-const API_VERSION = 6
-const DISCORD_API = "https://discordapp.com/api"
+const DISCORD_JL_VERSION = v"0.2.0-DEV"
+const DISCORD_JL_URL = "https://github.com/Xh4H/Discord.jl"
+const API_VERSION = 10
+const DISCORD_API = "https://discord.com/api"
+# Discord requires this format: https://discord.com/developers/docs/reference#user-agent
+const USER_AGENT = "DiscordBot ($DISCORD_JL_URL, $DISCORD_JL_VERSION)"
 
 # Shortcuts for common unions.
 const Optional{T} = Union{T, Missing}

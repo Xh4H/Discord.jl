@@ -24,12 +24,12 @@ const AUDIT_LOG_CHANGE_TYPES = Dict(
     "permission_overwrites"         => (Vector{Overwrite}, DiscordChannel),
     "nsfw"                          => (Bool, DiscordChannel),
     "application_id"                => (Snowflake, DiscordChannel),
-    "permissions"                   => (Int64, Role),
+    "permissions"                   => (Permissions, Role),
     "color"                         => (Int, Role),
     "hoist"                         => (Bool, Role),
     "mentionable"                   => (Bool, Role),
-    "allow"                         => (Int, Role),
-    "deny"                          => (Int, Role),
+    "allow"                         => (Permissions, Role),
+    "deny"                          => (Permissions, Role),
     "code"                          => (String, Invite),
     "channel_id"                    => (Snowflake, Invite),
     "inviter_id"                    => (Snowflake, Invite),
@@ -105,6 +105,8 @@ function AuditLogChange(; kwargs...)
             identity
         elseif T === Snowflake
             snowflake
+        elseif T === Permissions
+            permissions
         elseif T <: Vector
             eltype(T)
         else

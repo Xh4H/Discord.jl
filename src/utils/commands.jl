@@ -318,6 +318,7 @@ function add_command!(
     compile::Bool=false,
     kwargs...,
 )
+    warn_message_content(c)
     cmd = Command(;
         name=name, handler=handler, help=help, parsers=parsers, separator=separator,
         pattern=pattern, allowed=allowed, permissions=permissions,
@@ -330,6 +331,17 @@ function add_command!(handler::Function, c::Client, name::Symbol; kwargs...)
     add_command!(c, name, handler; kwargs...)
 end
 
+# Commands read message content, which needs a privileged intent.
+function warn_message_content(c::Client)
+    if !has_intent(c, INTENT_MESSAGE_CONTENT)
+        @warn string(
+            "Commands need INTENT_MESSAGE_CONTENT to see the content of most messages. ",
+            "Enable it in the Developer Portal and pass it to the Client, e.g. ",
+            "Client(token; intents=INTENTS_DEFAULT | INTENT_MESSAGE_CONTENT)",
+        ) maxlog=1
+    end
+end
+
 """
     add_command!(c::Client, m::Module; compile::Bool=false; kwargs...)
 
@@ -337,6 +349,7 @@ Add all of the bot commands defined in a module. To set up commands to be includ
 [`@command`](@ref).
 """
 function add_command!(c::Client, m::Module; compile::Bool=false, kwargs...)
+    warn_message_content(c)
     for cmd in filter(cmd -> cmd isa Command, map(n -> getfield(m, n), names(m; all=true)))
         puthandler!(c, cmd, cmd.name, compile; kwargs...)
     end

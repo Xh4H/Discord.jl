@@ -11,7 +11,9 @@
         @test !r.ok
         @test r.val === nothing
         @test r.http_response !== nothing
-        @test r.exception === nothing
+        # The error response is parsed into a DiscordError.
+        @test r.exception isa DiscordError
+        @test r.exception.status == 401
     end
 
     @testset "CRUD" begin
@@ -23,7 +25,9 @@
         @test r.val === nothing
         @test !r.ok
         @test r.http_response !== nothing
-        @test r.exception === nothing
+        # The error response is parsed into a DiscordError.
+        @test r.exception isa DiscordError
+        @test r.exception.status == 401
     end
 
     @testset "Simultaneous requests" begin
@@ -43,8 +47,9 @@
             map(t -> t[1].pattern, vcat(values(EVENTS_FIRED)...)),
         )
 
-        # We don't need to worry about this fast path.
-        @eval Discord Base.isopen(::Client) = true
+        # We don't need to worry about this fast path: pretend to be connected.
+        c.conn.io = IOBuffer()
+        c.ready = true
 
         # GETs should always be cached, because they never fire events.
         @test should_put(c, :GET, "foo")
@@ -63,5 +68,8 @@
         @test !should_put(c, :DELETE, "/users/@me/guilds/1")
         delete_handler!(c, PresenceUpdate, DEFAULT_HANDLER_TAG)
         @test should_put(c, :DELETE, "/users/@me/guilds/1")
+
+        c.ready = false
+        c.conn.io = nothing
     end
 end

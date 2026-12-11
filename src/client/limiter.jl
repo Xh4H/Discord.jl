@@ -1,111 +1,169 @@
-const MESSAGES_REGEX = r"^/channels/\d+/messages/\d+$"
-const ENDS_MAJOR_ID_REGEX = r"(?:channels|guilds|webhooks)/\d+$"
-const ENDS_ID_REGEX = r"/\d+$"
-const EXCEPT_TRAILING_ID_REGEX = r"(.*?)/\d+$"
+# REST rate limiting. See https://discord.com/developers/docs/topics/rate-limits.
+#
+# Each route (method + path, keeping the "major" parameter: channel, guild or webhook ID)
+# gets a queue whose jobs run one at a time, waiting whenever the route's bucket or the
+# global limit is exhausted. A job is a function that makes one HTTP request and returns
+# the response (or nothing if the request itself failed).
 
-# A rate limited job queue for one endpoint.
+# Major parameters: limits are computed per channel, guild or webhook (and webhook token).
+const MAJOR_PARAM_REGEX = r"^/(channels|guilds|webhooks)/(\d+)(/[^/]+)?"
+const ID_SEGMENT_REGEX = r"/\d+(?=/|$)"
+const REACTION_REGEX = r"/reactions/[^/]+"
+
+# Discord allows 50 requests per second; stay slightly below that.
+const GLOBAL_LIMIT = 45
+const GLOBAL_WINDOW = 1.0
+
+# A rate limited job queue for one route.
 mutable struct JobQueue
     remaining::Nullable{Int}
     reset::Nullable{DateTime}  # UTC.
-    jobs::Channel{Function}  # These functions must return an HTTP response.
-    retries::Channel{Function}  # Jobs which must be retried (higher priority).
+    bucket::Nullable{String}   # Discord's bucket ID, for debugging.
+    jobs::Channel{Function}    # These functions must return an HTTP response, or nothing.
 
-    function JobQueue(endpoint::AbstractString, limiter)
-        q = new(nothing, nothing, Channel{Function}(Inf), Channel{Function}(Inf))
-
-        @async while true
-            # Get a job, prioritizing retries. This is really ugly.
-            local f = nothing
-            while true
-                if isready(q.retries)
-                    f = take!(q.retries)
-                    break
-                elseif isready(q.jobs)
-                    f = take!(q.jobs)
-                    break
-                end
-                sleep(Millisecond(10))
-            end
-
-            # Wait for any existing rate limits.
-            # TODO: Having the shard index would be nice for logging here.
-            n = now(UTC)
-            if limiter.reset !== nothing && n < limiter.reset
-                time = limiter.reset - n
-                @debug "Waiting for global rate limit" time=now() sleep=time
-                sleep(time)
-            end
-            n = now(UTC)
-            if q.remaining == 0 && q.reset !== nothing && n < q.reset
-                time = q.reset - n
-                @debug "Waiting for rate limit" time=now() endpoint=endpoint sleep=time
-                sleep(time)
-            end
-
-            # Run the job, and get the HTTP response.
-            r = f()
-
-            if r === nothing
-                # Exception from the HTTP request itself, nothing to do.
-                continue
-            elseif r.status == 429
-                # Update the rate limiter with the response body.
-                n = now(UTC)
-                d = JSON.parse(String(copy(r.body)))
-                reset = n + Millisecond(get(d, "retry_after", 0))
-                if get(d, "global", false)
-                    limiter.reset = reset
-                else
-                    q.remaining = 0
-                    q.reset = reset
-                end
-
-                # Requeue the job with high priority.
-                put!(q.retries, f)
-            else
-                # Update the rate limiter with the response headers.
-                rem = HTTP.header(r, "X-RateLimit-Remaining")
-                isempty(rem) || (q.remaining = parse(Int, rem))
-                res = HTTP.header(r, "X-RateLimit-Reset")
-                isempty(res) || (q.reset = unix2datetime(parse(Int, res)))
-            end
-        end
-
+    function JobQueue(route::AbstractString, limiter)
+        q = new(nothing, nothing, nothing, Channel{Function}(Inf))
+        errormonitor(@async run_jobs(q, route, limiter))
         return q
     end
 end
 
-# A rate limiter for all endpoints.
+# A rate limiter for all routes.
 mutable struct Limiter
-    reset::Nullable{DateTime}  # API-wide limit.
+    reset::Nullable{DateTime}  # Global limit from a 429, in UTC.
+    sent::Vector{Float64}      # Times of recent requests, for the global limit.
+    glock::ReentrantLock       # Guards sent.
     queues::Dict{String, JobQueue}
-    sem::Base.Semaphore
+    sem::Base.Semaphore        # Guards queues.
 
-    Limiter() = new(nothing, Dict(), Base.Semaphore(1))
+    Limiter() = new(nothing, Float64[], ReentrantLock(), Dict(), Base.Semaphore(1))
 end
 
 # Schedule a job.
 function enqueue!(f::Function, l::Limiter, method::Symbol, endpoint::AbstractString)
-    endpoint = parse_endpoint(endpoint, method)
-    withsem(l.sem) do
-        haskey(l.queues, endpoint) || (l.queues[endpoint] = JobQueue(endpoint, l))
+    route = parse_endpoint(endpoint, method)
+    q = withsem(l.sem) do
+        get!(() -> JobQueue(route, l), l.queues, route)
     end
-    put!(l.queues[endpoint].jobs, f)
+    put!(q.jobs, f)
 end
 
-# Get the endpoint which corresponds to its own rate limit.
-function parse_endpoint(endpoint::AbstractString, method::Symbol)
-    return if method === :DELETE && match(MESSAGES_REGEX, endpoint) !== nothing
-        # Special case 1: Deleting messages has its own rate limit.
-        first(match(EXCEPT_TRAILING_ID_REGEX, endpoint).captures) * " $method"
-    elseif startswith(endpoint, "/invites/")
-        # Special case 2: Invites are identified by a non-numeric code.
-        "/invites"
-    elseif match(ENDS_MAJOR_ID_REGEX, endpoint) !== nothing
-        endpoint
-    elseif match(ENDS_ID_REGEX, endpoint) !== nothing
-        first(match(EXCEPT_TRAILING_ID_REGEX, endpoint).captures)
-    else
-        endpoint
+# Run the jobs of a queue, one at a time and in order.
+function run_jobs(q::JobQueue, route::AbstractString, l::Limiter)
+    for f in q.jobs
+        while true
+            wait_limits(q, route, l)
+            r = try
+                f()
+            catch e
+                @error "Rate limited job threw an exception" route exception=(e, catch_backtrace())
+                nothing
+            end
+            r === nothing && break  # The request itself failed: nothing to update.
+            update_limits!(q, l, r)
+            r.status == 429 || break
+            # Rate limited: run the same job again once the limit resets.
+            @debug "Rate limited" route bucket=q.bucket reset=q.reset global_reset=l.reset
+        end
     end
+end
+
+# Wait for the global limit and the queue's bucket, if they're exhausted.
+function wait_limits(q::JobQueue, route::AbstractString, l::Limiter)
+    n = now(UTC)
+    if l.reset !== nothing && n < l.reset
+        delay = l.reset - n
+        @debug "Waiting for global rate limit" route sleep=delay
+        sleep(delay)
+    end
+
+    n = now(UTC)
+    if q.remaining == 0 && q.reset !== nothing && n < q.reset
+        delay = q.reset - n
+        @debug "Waiting for rate limit" route bucket=q.bucket sleep=delay
+        sleep(delay)
+    end
+
+    # Proactive global limit.
+    lock(l.glock) do
+        t = time()
+        filter!(s -> t - s < GLOBAL_WINDOW, l.sent)
+        if length(l.sent) >= GLOBAL_LIMIT
+            sleep(GLOBAL_WINDOW - (t - first(l.sent)))
+            popfirst!(l.sent)
+        end
+        push!(l.sent, time())
+    end
+end
+
+# Update the limits of a queue (and maybe the global limit) from a response.
+function update_limits!(q::JobQueue, l::Limiter, r)
+    n = now(UTC)
+
+    bucket = HTTP.header(r, "X-RateLimit-Bucket")
+    isempty(bucket) || (q.bucket = bucket)
+    rem = HTTP.header(r, "X-RateLimit-Remaining")
+    isempty(rem) || (q.remaining = parse(Int, rem))
+    reset = reset_time(r, n)
+    reset === nothing || (q.reset = reset)
+
+    r.status == 429 || return
+
+    body = try
+        JSON.parse(bodytext(r))
+    catch
+        Dict()
+    end
+    retry_after = get(body, "retry_after", nothing)
+    if retry_after === nothing
+        header = HTTP.header(r, "Retry-After")
+        retry_after = isempty(header) ? 1.0 : parse(Float64, header)
+    end
+    until = n + Millisecond(ceil(Int, 1000 * retry_after))
+
+    is_global = get(body, "global", false) === true ||
+        lowercase(HTTP.header(r, "X-RateLimit-Global")) == "true" ||
+        HTTP.header(r, "X-RateLimit-Scope") == "global"
+    if is_global
+        l.reset = until
+    else
+        q.remaining = 0
+        q.reset = until
+    end
+end
+
+# Compute when a bucket resets from the response headers, if they say.
+function reset_time(r, n::DateTime=now(UTC))
+    # Prefer the relative value: it doesn't depend on our clock being correct.
+    after = HTTP.header(r, "X-RateLimit-Reset-After")
+    isempty(after) || return n + Millisecond(ceil(Int, 1000 * parse(Float64, after)))
+    reset = HTTP.header(r, "X-RateLimit-Reset")
+    isempty(reset) || return unix2datetime(parse(Float64, reset))
+    return nothing
+end
+
+"""
+    parse_endpoint(endpoint::AbstractString, method::Symbol) -> String
+
+Get the rate limit route of a request: the method and path, with IDs other than the major
+parameter (channel, guild or webhook ID, plus webhook token) replaced by placeholders.
+"""
+function parse_endpoint(endpoint::AbstractString, method::Symbol)
+    path = first(split(endpoint, '?'))
+    m = match(MAJOR_PARAM_REGEX, path)
+    major, rest = if m === nothing
+        "", path
+    else
+        # Keep a webhook's token, which is part of its major parameter.
+        keep = m.captures[1] == "webhooks" && m.captures[3] !== nothing &&
+            !occursin(r"^/\d+$", m.captures[3])
+        n = keep ? length(m.match) : length("/$(m.captures[1])/$(m.captures[2])")
+        path[1:n], path[n+1:end]
+    end
+    rest = replace(rest, REACTION_REGEX => "/reactions/{emoji}")
+    rest = replace(rest, ID_SEGMENT_REGEX => "/{id}")
+    if startswith(rest, "/invites/")
+        rest = "/invites/{code}"
+    end
+    return "$method $major$rest"
 end

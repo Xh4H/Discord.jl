@@ -20,7 +20,7 @@ Base.close
 Base.wait
 request_guild_members
 update_voice_state
-update_status
+update_presence
 heartbeat_ping
 ```
 

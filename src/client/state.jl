@@ -97,7 +97,7 @@ end
 mutable struct State
     v::Int                                 # Discord API version.
     session_id::String                     # Gateway session ID.
-    _trace::Vector{String}                 # Servers (not guilds) connected to.
+    resume_gateway_url::Nullable{String}   # Gateway URL for resuming the session.
     user::Nullable{User}                   # Bot user.
     guilds::Store                          # Guild ID -> guild.
     channels::Store                        # Channel ID -> channel.
@@ -113,7 +113,7 @@ function State(strats::Dict{DataType, <:CacheStrategy})
     return State(
         0,        # v
         "",       # session_id
-        [],       # _trace
+        nothing,  # resume_gateway_url
         nothing,  # user
         Store(strats[Guild], AbstractGuild),            # guilds
         Store(strats[DiscordChannel], DiscordChannel),  # channels

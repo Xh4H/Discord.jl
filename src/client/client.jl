@@ -6,6 +6,7 @@ export Client,
     delete_handler!,
     DEFAULT_HANDLER_TAG
 
+include("intents.jl")
 include("limiter.jl")
 include("ttl.jl")
 include("state.jl")
@@ -30,11 +31,17 @@ const DEFAULT_STRATEGIES = Dict{DataType, CacheStrategy}(
 mutable struct Conn
     io
     v::Int
+    closing::Bool           # Closed on purpose (or never opened): don't reconnect.
+    reconnecting::Bool      # A reconnect is in progress.
+    sent::Vector{Float64}   # Times of recent sends, for the gateway rate limit.
+    lock::ReentrantLock     # Guards sent.
 end
+Conn(io, v::Int) = Conn(io, v, true, false, Float64[], ReentrantLock())
 
 """
     Client(
         token::String;
+        intents=INTENTS_DEFAULT,
         prefix::String="",
         presence::Union{Dict, NamedTuple}=Dict(),
         strategies::Dict{DataType, <:CacheStrategy}=Dict(),
@@ -46,8 +53,17 @@ calls to perform actions such as sending/deleting messages, kicking/banning user
 
 ### Bot Token
 A bot token can be acquired by creating a new application
-[here](https://discordapp.com/developers/applications). Make sure not to hardcode the token
+[here](https://discord.com/developers/applications). Make sure not to hardcode the token
 into your Julia code! Use an environment variable or configuration file instead.
+
+### Intents
+The `intents` keyword chooses which [`Intent`](@ref)s the bot asks the gateway for, which
+determines the events it receives. It accepts an integer bitfield, a single `Intent`, or a
+vector or tuple of them, e.g. `intents=INTENTS_DEFAULT | INTENT_MESSAGE_CONTENT`. The default,
+[`INTENTS_DEFAULT`](@ref), is every intent that isn't privileged. Privileged intents
+([`INTENTS_PRIVILEGED`](@ref)) must also be enabled in the Developer Portal. Note that
+prefix commands added with [`add_command!`](@ref) need `INTENT_MESSAGE_CONTENT` to see the
+content of most messages.
 
 ### Command Prefix
 The `prefix` keyword specifies the command prefix, which is used by commands added with
@@ -56,9 +72,9 @@ with [`set_prefix!`](@ref).
 
 ### Presence
 The `presence` keyword sets the bot's presence upon connection. It also sets defaults
-for future calls to [`set_game`](@ref). The schema
-[here](https://discordapp.com/developers/docs/topics/gateway#update-status-gateway-status-update-structure)
-must be followed.
+for future calls to [`update_presence`](@ref) and [`set_game`](@ref). The schema
+[here](https://discord.com/developers/docs/events/gateway-events#update-presence)
+must be followed, e.g. `presence=(status="idle", activities=[(name="chess", type=0)])`.
 
 ### Cache Control
 By default, most data that comes from Discord is cached for later use. However, to avoid
@@ -91,6 +107,8 @@ for more details.
 """
 mutable struct Client
     token::String          # Bot token, always with a leading "Bot ".
+    intents::UInt32        # Gateway intents.
+    gateway_url::Nullable{String}  # Cached gateway URL, for connecting from scratch.
     hb_interval::Int       # Milliseconds between heartbeats.
     hb_seq::Nullable{Int}  # Sequence value sent by Discord for resuming.
     last_hb::DateTime      # Last heartbeat send.
@@ -110,6 +128,7 @@ mutable struct Client
 
     function Client(
         token::String;
+        intents=INTENTS_DEFAULT,
         prefix::StringOrChar="",
         presence::Union{Dict, NamedTuple}=Dict(),
         strategies::Dict{DataType, <:CacheStrategy}=Dict{DataType, CacheStrategy}(),
@@ -121,13 +140,15 @@ mutable struct Client
         prefix = string(prefix)
         presence = merge(Dict(
             "since" => nothing,
-            "game" => nothing,
+            "activities" => [],
             "status" => PS_ONLINE,
             "afk" => false,
         ), Dict(string(k) => v for (k, v) in Dict(pairs(presence))))
 
         c = new(
             token,        # token
+            intent_bits(intents),  # intents
+            nothing,      # gateway_url
             0,            # hb_interval
             nothing,      # hb_seq
             DateTime(0),  # last_hb

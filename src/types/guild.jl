@@ -64,8 +64,8 @@ struct Guild <: AbstractGuild
     splash::OptionalNullable{String}
     owner::Optional{Bool}
     owner_id::Optional{Snowflake}  # Missing in Invite.
-    permissions::Optional{Int64}
-    region::Optional{String}  # Invite
+    permissions::Optional{Permissions}
+    region::OptionalNullable{String}  # Deprecated, null.
     afk_channel_id::OptionalNullable{Snowflake}  # Invite
     afk_timeout::Optional{Int}  # Invite
     embed_enabled::Optional{Bool}

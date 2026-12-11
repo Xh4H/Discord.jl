@@ -10,14 +10,13 @@ using Setfield
 function mandatory(c::Client, e::Ready)
     @info "Logged in as $(e.user.username)" logkws(c)...
 
+    # The session ID and resume URL are stored by the gateway itself.
     c.state.v = e.v
-    c.state.session_id = e.session_id
-    c.state._trace = e._trace
     c.state.user = e.user
 
     c.use_cache || return
 
-    foreach(ch -> put!(c.state, ch), e.private_channels)
+    foreach(ch -> put!(c.state, ch), coalesce(e.private_channels, DiscordChannel[]))
     for  g in e.guilds
         # Don't use put! normally here because these guilds are unavailable.
         if !haskey(c.state.guilds, g.id)
@@ -25,7 +24,7 @@ function mandatory(c::Client, e::Ready)
         end
     end
 end
-mandatory(c::Client, e::Resumed) = c.state._trace = e._trace
+mandatory(c::Client, e::Resumed) = @info "Resumed the session" logkws(c)...
 
 handler(c::Client, e::Union{ChannelCreate, ChannelUpdate}) = put!(c.state, e.channel)
 handler(c::Client, e::Union{GuildCreate, GuildUpdate}) = put!(c.state, e.guild)

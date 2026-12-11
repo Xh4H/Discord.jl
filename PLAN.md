@@ -38,11 +38,52 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   always read headers through `HTTP.header` (case-insensitive).
 - JSON.jl 1.x parses very large numbers as `BigInt`, and `json` is no longer exported
   (imported explicitly in `src/Discord.jl`).
-- `Base.wait(::Client)` now polls once per second (no condition to wait on); replace with a
-  proper event in the Phase 1 gateway rewrite.
-- `State._trace` / `Ready._trace` no longer exist in v10 READY payloads.
-- `test/rest.jl:47` redefines `Base.isopen(::Client)` (method overwrite warning); clean up
-  when the gateway is rewritten.
+- **JSON.jl 1.x writes Enums by name** through `StructUtils.lower(::JSONStyle, ::Enum)`, which
+  wins over a one-argument `JSON.lower`. Every enum we send needs `@jsonenum T` (the
+  `:lower` boilerplate does this). Enums without it are serialized as `"AT_GAME"`, etc.
+- `HTTP.Response` bodies can be `String` or `Vector{UInt8}`; read them with `bodytext(r)`.
+- The REST tests (`test/rest.jl`) send real requests to Discord with a fake token (401s).
+  Consider mocking HTTP so the unit suite is fully offline.
+- `TypingStart.timestamp` is Unix **seconds**, but `datetime(::Int)` assumes milliseconds
+  (Phase 2). `ActivityTimestamps.stop` should be read from the JSON key `end` (Phase 2).
+- Rate limiter: queues are per route; routes that Discord puts in the same bucket
+  (same `X-RateLimit-Bucket`) are not merged yet, so they can still see occasional 429s,
+  which are handled. Queues are never removed (same as before).
+- Timestamps in fixtures/tests: Julia compile time makes short sleeps flaky; wait for
+  conditions with a deadline instead (see `waitfor` in `test/ratelimits.jl`).
+
+## Status after Phase 1 (2026-12-11)
+
+- Suite: **401/401** on Julia 1.13.5 and 1.10.14 (offline; live tests are opt-in).
+- Verified without a token: bad tokens fail fast with a clear error on `open` and REST;
+  Discord's real 401 body parses into a `DiscordError`.
+- **Not yet verified live:** login, READY/GUILD_CREATE parsing, resume. Needs a bot token:
+  `DISCORD_TOKEN=... [DISCORD_TEST_CHANNEL=...] julia --project -e 'using Pkg; Pkg.test()'`
+
+## Breaking changes so far (for the CHANGELOG)
+
+- Requires Julia 1.10; API v10 on `discord.com`.
+- `Client(token; intents=INTENTS_DEFAULT)`: privileged intents (members, presences, message
+  content) must be requested explicitly. Prefix commands need `INTENT_MESSAGE_CONTENT`.
+- `update_status(c, since, game, status, afk)` → `update_presence(c; status, activities,
+  since, afk)`. `Client(presence=...)` uses `activities` instead of `game`.
+  `set_game(c, name; type, status, kwargs...)` no longer takes `since`/`afk`.
+- `request_guild_members` takes one guild ID (keywords `query`, `limit`, `presences`,
+  `user_ids`, `nonce`); the vector-of-guilds method is gone.
+- `update_voice_state(c, guild, channel, mute=false, deaf=false)` (was exported under the
+  wrong name `update_voice_status`).
+- `close(c)` no longer takes `statuscode`/`zombie` keywords.
+- Permissions are `Permissions` (`UInt128`) values; `Role.permissions`, `Guild.permissions`,
+  `Overwrite.allow/deny` changed type. `Permission` is backed by `UInt128`.
+  `PERM_MANAGE_EMOJIS` → `PERM_MANAGE_GUILD_EXPRESSIONS`,
+  `PERM_START_EMBEDDED_ACTIVITIES` → `PERM_USE_EMBEDDED_ACTIVITIES`; 12 new flags.
+- `OverwriteType` is `OT_ROLE = 0`, `OT_MEMBER = 1` (integers on the wire); `OT_UNKNOWN` is gone.
+- `Presence` lost `game` and `roles`, gained `client_status::ClientStatus`.
+  `PresenceStatus` gained `PS_INVISIBLE`.
+- `Ready` lost `_trace`, gained `resume_gateway_url`, `shard`, `application`;
+  `private_channels` is optional. `Resumed` has no fields. `State._trace` is gone.
+- Failed `Response`s carry a `DiscordError` in `exception`.
+- `reply(c, m, embed)` sends `embeds=[embed]`.
 
 ---
 
@@ -68,25 +109,41 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 1: Connect to v10 (critical path)
 
-- [ ] `DISCORD_API` → `https://discord.com/api`, `API_VERSION` → 10
-- [ ] Gateway intents: `Intent` flags enum, `intents` keyword on `Client`, sensible defaults
-      (non-privileged intents; document that `MESSAGE_CONTENT` is needed for prefix commands)
-- [ ] IDENTIFY: `properties` keys without `$` (`os`, `browser`, `device`), send `intents`
-- [ ] Presence: `game` → `activities` (array); update `update_status`, `Client(presence=...)`,
-      and the `set_game` helper
-- [ ] Opcode names (`PRESENCE_UPDATE`, `VOICE_STATE_UPDATE`); `request_guild_members`
-      payload (`guild_id` is a single ID, `presences`, `user_ids`, `nonce`)
-- [ ] Use `resume_gateway_url` from READY when resuming; keep `session_id` and seq
-- [ ] Refresh close codes and decide which ones allow a reconnect (4004, 4010–4014 are fatal)
-- [ ] Rewrite the WebSocket layer for HTTP 2.x (reader task + send loop; correct zombie and
-      heartbeat-ACK handling; jitter on the first heartbeat)
-- [ ] Gateway send rate limit (120 events / 60 s)
-- [ ] REST rate limiter: `X-RateLimit-Bucket`, fractional `X-RateLimit-Reset(-After)`,
-      `retry_after` in **seconds** (float), `X-RateLimit-Scope`, global limit
-- [ ] Permissions are serialized as **strings** and exceed 64 bits: parse to a wide integer type,
-      add the new permission flags, fix `has_permission` / `permissions_in`
-- [ ] Error responses: parse the JSON error body (`code`, `message`, `errors`) into `Response`
-- [ ] Live smoke test: connect, receive READY / GUILD_CREATE, send a message, reconnect/resume
+- [x] `DISCORD_API` → `https://discord.com/api`, `API_VERSION` → 10; User-Agent in Discord's
+      required `DiscordBot (url, version)` format; version `0.2.0-DEV`
+- [x] Gateway intents: `Intent` flags, `INTENTS_DEFAULT`/`PRIVILEGED`/`ALL`, `has_intent`,
+      `intents` keyword on `Client` (integer, `Intent`, or vector/tuple); `add_command!` warns
+      once if `INTENT_MESSAGE_CONTENT` is missing
+- [x] IDENTIFY: `properties` without `$`, `intents`, raw token (no `Bot ` prefix), presence
+- [x] Presence: `update_presence` with `activities`; `Client(presence=...)` and `set_game` ported
+- [x] Opcodes refreshed (incl. 31, 43); `request_guild_members` v10 payload
+- [x] `resume_gateway_url` + `session_id` stored straight from the raw READY payload; resumes
+      use them, and a failed resume falls back to a new session (backoff up to 60 s)
+- [x] Close codes per the docs' "Reconnect" column: 4004/4010–4014 fatal (with a readable
+      message, e.g. how to fix disallowed intents); 4007/4009 re-identify; others resume
+- [x] Gateway rewrite: control opcodes handled in order in the read loop, sequence numbers
+      recorded there (before: in async tasks, racy); zombie detection closes without a close
+      frame (session stays resumable); jittered first heartbeat; reconnects can't overlap;
+      `wait(c)` returns once the client is closed for good
+- [x] Gateway send rate limit (110 / 60 s for commands; heartbeats/handshake exempt)
+- [x] REST rate limiter rewrite: route keys with major parameters, `X-RateLimit-Bucket`,
+      fractional `Reset`/`Reset-After`, `retry_after` in seconds, global via body/header/scope,
+      proactive 45 req/s global cap; workers block instead of polling every 10 ms; 429s are
+      retried inline so order is kept
+- [x] Permissions: `Permissions = UInt128`, parsed from strings, sent as strings; flags synced
+      with the docs (through bit 52); `permissions_in` follows Discord's algorithm (role
+      overwrites combined, @everyone by guild ID)
+- [x] Error responses: `DiscordError` (status, code, message, flattened field errors)
+- [x] Connect-time payloads parse (tested with doc examples): READY, RESUMED, GUILD_CREATE
+      (members, channels, threads, voice states, partial presences), PRESENCE_UPDATE.
+      Fixed `Guild.region` (now null), `Presence` (no more `game`)
+- [x] Bugs fixed on the way: enums serialized by name by JSON.jl 1.x; `dispatch` deleted
+      expired handlers with an undefined variable; a throwing predicate skipped all later
+      handlers; `test/rest.jl` overwrote `Base.isopen` for the rest of the run (and a handler
+      test silently depended on it)
+- [x] Opt-in live test suite (`test/live.jl`): connect, READY, every GUILD_CREATE, REST call
+      and error, optional message send, presence, resume, heartbeat after resume
+- [ ] **Run the live suite with a real bot token** (needs the user)
 
 ## Phase 4: Interactions and application commands
 
