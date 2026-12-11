@@ -8,6 +8,26 @@
         @test c.token == "Bot token"
     end
 
+    @testset "Sharding" begin
+        # One shard per process by default; the shard can also be given.
+        @test (Client("token").shard, Client("token").shards) == (myid() - 1, nprocs())
+        c2 = Client("token"; shard=(2, 4))
+        @test (c2.shard, c2.shards) == (2, 4)
+        @test_throws ArgumentError Client("token"; shard=(4, 4))
+    end
+
+    @testset "Waiting for close" begin
+        c2 = Client("token")
+        wait(c2)  # Never opened: returns at once.
+        c2.conn.closing = false
+        t = @async wait(c2)
+        sleep(0.05)
+        @test !istaskdone(t)
+        close(c2)
+        sleep(0.05)
+        @test istaskdone(t)
+    end
+
     @testset "logkws" begin
         # We don't include the connection version or shard unless they're relevant.
         kws = Dict(logkws(c))

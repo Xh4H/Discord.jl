@@ -9,19 +9,16 @@ export list_application_emojis,
 
 List the [`Emoji`](@ref)s of the application, which the bot can use anywhere.
 """
-function list_application_emojis(c::Client)
-    endpoint = "/applications/$(application_id(c))/emojis"
-    return Response{Vector{Emoji}}(c, :GET, endpoint; unwrap=:items)
-end
+@endpoint(Vector{Emoji}, GET, list_application_emojis(),
+    "/applications/$(application_id(c))/emojis", unwrap=:items)
 
 """
     get_application_emoji(c::Client, emoji::Integer) -> Emoji
 
 Get an [`Emoji`](@ref) of the application.
 """
-function get_application_emoji(c::Client, emoji::Integer)
-    return Response{Emoji}(c, :GET, "/applications/$(application_id(c))/emojis/$emoji")
-end
+@endpoint(Emoji, GET, get_application_emoji(emoji),
+    "/applications/$(application_id(c))/emojis/$emoji")
 
 """
     create_application_emoji(c::Client; kwargs...) -> Emoji
@@ -29,26 +26,20 @@ end
 Create an [`Emoji`](@ref) of the application, with `name` and `image`, an image of up to 256 KiB as
 a data URI (see [`data_uri`](@ref)).
 """
-function create_application_emoji(c::Client; kwargs...)
-    endpoint = "/applications/$(application_id(c))/emojis"
-    return Response{Emoji}(c, :POST, endpoint; body=kwargs)
-end
+@endpoint Emoji POST create_application_emoji() "/applications/$(application_id(c))/emojis"
 
 """
     modify_application_emoji(c::Client, emoji::Integer; kwargs...) -> Emoji
 
 Rename an [`Emoji`](@ref) of the application.
 """
-function modify_application_emoji(c::Client, emoji::Integer; kwargs...)
-    endpoint = "/applications/$(application_id(c))/emojis/$emoji"
-    return Response{Emoji}(c, :PATCH, endpoint; body=kwargs)
-end
+@endpoint(Emoji, PATCH, modify_application_emoji(emoji),
+    "/applications/$(application_id(c))/emojis/$emoji")
 
 """
     delete_application_emoji(c::Client, emoji::Integer)
 
 Delete an [`Emoji`](@ref) of the application.
 """
-function delete_application_emoji(c::Client, emoji::Integer)
-    return Response(c, :DELETE, "/applications/$(application_id(c))/emojis/$emoji")
-end
+@endpoint(Nothing, DELETE, delete_application_emoji(emoji),
+    "/applications/$(application_id(c))/emojis/$emoji")

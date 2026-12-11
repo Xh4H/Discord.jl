@@ -10,9 +10,7 @@ Sent when a [`GuildScheduledEvent`](@ref) is created.
 struct GuildScheduledEventCreate <: AbstractEvent
     event::GuildScheduledEvent
 end
-@boilerplate GuildScheduledEventCreate :docs :mock
-GuildScheduledEventCreate(; kwargs...) = GuildScheduledEventCreate(GuildScheduledEvent(; kwargs...))
-GuildScheduledEventCreate(d::Dict{Symbol, Any}) = GuildScheduledEventCreate(; d...)
+@boilerplate GuildScheduledEventCreate :docs :mock :wrapper
 
 """
 Sent when a [`GuildScheduledEvent`](@ref) is updated.
@@ -20,9 +18,7 @@ Sent when a [`GuildScheduledEvent`](@ref) is updated.
 struct GuildScheduledEventUpdate <: AbstractEvent
     event::GuildScheduledEvent
 end
-@boilerplate GuildScheduledEventUpdate :docs :mock
-GuildScheduledEventUpdate(; kwargs...) = GuildScheduledEventUpdate(GuildScheduledEvent(; kwargs...))
-GuildScheduledEventUpdate(d::Dict{Symbol, Any}) = GuildScheduledEventUpdate(; d...)
+@boilerplate GuildScheduledEventUpdate :docs :mock :wrapper
 
 """
 Sent when a [`GuildScheduledEvent`](@ref) is deleted.
@@ -30,9 +26,7 @@ Sent when a [`GuildScheduledEvent`](@ref) is deleted.
 struct GuildScheduledEventDelete <: AbstractEvent
     event::GuildScheduledEvent
 end
-@boilerplate GuildScheduledEventDelete :docs :mock
-GuildScheduledEventDelete(; kwargs...) = GuildScheduledEventDelete(GuildScheduledEvent(; kwargs...))
-GuildScheduledEventDelete(d::Dict{Symbol, Any}) = GuildScheduledEventDelete(; d...)
+@boilerplate GuildScheduledEventDelete :docs :mock :wrapper
 
 """
 Sent when a [`User`](@ref) subscribes to a [`GuildScheduledEvent`](@ref).

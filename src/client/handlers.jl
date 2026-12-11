@@ -38,10 +38,11 @@ mutable struct Handler{T} <: AbstractHandler{T}
     priority::Int
     remaining::Nullable{Int}
     expiry::Nullable{DateTime}
-    stopcond::Nullable{Function}
+    stopcond::Function
     collect::Bool
     results::Vector{Any}
-    chan::Channel{Vector{Any}}
+    chan::Channel{Vector{Any}}  # Receives the results once, when the handler expires.
+    finished::Bool              # Whether the results were sent.
 
     function Handler{T}(
         predicate::Function,
@@ -49,28 +50,14 @@ mutable struct Handler{T} <: AbstractHandler{T}
         fallback::Function,
         priority::Int,
         remaining::Nullable{Int},
-        expiry::Nullable{DateTime},
+        expiry::Union{DateTime, Period, Nothing},
         stopcond::Nullable{Function},
         collect::Bool,
     ) where T <: AbstractEvent
+        expiry = expiry isa Period ? now() + expiry : expiry
         return new{T}(
-            predicate, handler, fallback, priority,
-            remaining, expiry, stopcond, collect, [], Channel{Vector{Any}}(1),
-        )
-    end
-    function Handler{T}(
-        predicate::Function,
-        handler::Function,
-        fallback::Function,
-        priority::Int,
-        remaining::Nullable{Int},
-        expiry::Period,
-        stopcond::Nullable{Function},
-        collect::Bool,
-    ) where T <: AbstractEvent
-        return new{T}(
-            predicate, handler, fallback, priority,
-            remaining, now() + expiry, stopcond, collect, [], Channel{Vector{Any}}(1),
+            predicate, handler, fallback, priority, remaining, expiry,
+            something(stopcond, alwaysfalse), collect, [], Channel{Vector{Any}}(1), false,
         )
     end
 end
@@ -84,34 +71,44 @@ stopcond(h::Handler) = h.stopcond
 dec!(h::Handler) = h.remaining isa Int && (h.remaining -= 1)
 iscollecting(h::Handler) = h.collect
 results(h::Handler) = h.results
-Base.put!(h::Handler, v::Vector) = put!(h.chan, v)
+
+# Send the results to whoever waits for them. Only the first call does anything.
+function Base.put!(h::Handler, v::Vector)
+    h.finished && return
+    h.finished = true
+    put!(h.chan, v)
+    return
+end
 
 function isexpired(h::Handler)
     return if h.remaining isa Int && h.remaining <= 0
         true
     elseif h.expiry isa DateTime && now() > h.expiry
         true
-    elseif h.stopcond isa Function
+    else
         try
             h.stopcond(results(h)) === true
-        catch
-            # TODO: Log this?
+        catch e
+            @warn "Handler expiry function threw an exception" exception=(e, catch_backtrace())
             false
         end
-    else
-        false
     end
 end
 
+# Wait until the handler expires, and return its results.
 function Base.take!(h::Handler)
     iscollecting(h) || return []
-
-    # Only wait for one condition.
-    while true
-        isexpired(h) && break
-        sleep(Millisecond(100))
+    # Nothing happens when a timeout passes, so a timer sends the results.
+    timer = if h.expiry isa DateTime
+        delay = max(0, Dates.value(h.expiry - now())) / 1000
+        Timer(_ -> put!(h, results(h)), delay)
+    else
+        nothing
     end
-
-    # Expired handlers don't always get cleaned up immediately.
-    isready(h.chan) ? take!(h.chan) : results(h)
+    isexpired(h) && put!(h, results(h))
+    try
+        return take!(h.chan)
+    finally
+        timer === nothing || close(timer)
+    end
 end

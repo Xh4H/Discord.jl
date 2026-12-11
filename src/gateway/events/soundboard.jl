@@ -10,9 +10,7 @@ Sent when a [`SoundboardSound`](@ref) is created in a [`Guild`](@ref).
 struct GuildSoundboardSoundCreate <: AbstractEvent
     sound::SoundboardSound
 end
-@boilerplate GuildSoundboardSoundCreate :docs :mock
-GuildSoundboardSoundCreate(; kwargs...) = GuildSoundboardSoundCreate(SoundboardSound(; kwargs...))
-GuildSoundboardSoundCreate(d::Dict{Symbol, Any}) = GuildSoundboardSoundCreate(; d...)
+@boilerplate GuildSoundboardSoundCreate :docs :mock :wrapper
 
 """
 Sent when a [`SoundboardSound`](@ref) of a [`Guild`](@ref) is updated.
@@ -20,9 +18,7 @@ Sent when a [`SoundboardSound`](@ref) of a [`Guild`](@ref) is updated.
 struct GuildSoundboardSoundUpdate <: AbstractEvent
     sound::SoundboardSound
 end
-@boilerplate GuildSoundboardSoundUpdate :docs :mock
-GuildSoundboardSoundUpdate(; kwargs...) = GuildSoundboardSoundUpdate(SoundboardSound(; kwargs...))
-GuildSoundboardSoundUpdate(d::Dict{Symbol, Any}) = GuildSoundboardSoundUpdate(; d...)
+@boilerplate GuildSoundboardSoundUpdate :docs :mock :wrapper
 
 """
 Sent when a [`SoundboardSound`](@ref) of a [`Guild`](@ref) is deleted.

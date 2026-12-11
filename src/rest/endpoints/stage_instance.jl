@@ -10,33 +10,25 @@ Start a [`StageInstance`](@ref), with `channel_id` and `topic`, and optionally `
 `send_start_notification` and `guild_scheduled_event_id`.
 More details [here](https://discord.com/developers/docs/resources/stage-instance#create-stage-instance).
 """
-function create_stage_instance(c::Client; kwargs...)
-    return Response{StageInstance}(c, :POST, "/stage-instances"; body=kwargs)
-end
+@endpoint StageInstance POST create_stage_instance() "/stage-instances"
 
 """
     get_stage_instance(c::Client, channel::Integer) -> StageInstance
 
 Get the [`StageInstance`](@ref) of a Stage channel.
 """
-function get_stage_instance(c::Client, channel::Integer)
-    return Response{StageInstance}(c, :GET, "/stage-instances/$channel")
-end
+@endpoint StageInstance GET get_stage_instance(channel) "/stage-instances/$channel"
 
 """
     modify_stage_instance(c::Client, channel::Integer; kwargs...) -> StageInstance
 
 Modify the `topic` or `privacy_level` of a [`StageInstance`](@ref).
 """
-function modify_stage_instance(c::Client, channel::Integer; kwargs...)
-    return Response{StageInstance}(c, :PATCH, "/stage-instances/$channel"; body=kwargs)
-end
+@endpoint StageInstance PATCH modify_stage_instance(channel) "/stage-instances/$channel"
 
 """
     delete_stage_instance(c::Client, channel::Integer; reason=nothing)
 
 End a [`StageInstance`](@ref).
 """
-function delete_stage_instance(c::Client, channel::Integer; kwargs...)
-    return Response(c, :DELETE, "/stage-instances/$channel"; kwargs...)
-end
+@endpoint Nothing DELETE delete_stage_instance(channel) "/stage-instances/$channel"

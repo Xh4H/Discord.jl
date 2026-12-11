@@ -12,7 +12,7 @@
         @test string(e1) == "<:foo:255>"
         @test string(e2) == "foo"
         m = Member(; user=u, nick="foo", roles=Snowflake[], joined_at=now())
-        @test string(m) == "<@!255>"
+        @test string(m) == "<@255>"
         m = Member(; user=u, nick=nothing, roles=Snowflake[], joined_at=now())
         @test string(m) == string(u)
         m = Member(; user=u, roles=Snowflake[], joined_at=now())

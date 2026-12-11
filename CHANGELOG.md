@@ -60,6 +60,18 @@ no longer exists, and neither do many of its endpoints, fields and events.
 - `update_voice_state(c, guild, channel, mute=false, deaf=false)` was exported under the
   wrong name, `update_voice_status`.
 - `close(c)` no longer takes the `statuscode` and `zombie` keywords.
+- The `count` of a handler (`add_handler!`, `add_command!`) is the number of times it runs:
+  events that fail its predicate (e.g. messages that aren't the command) no longer count.
+- Expired handlers are removed from `c.handlers` (they used to stay there, skipped).
+- Interaction handlers (`add_slash_command!`, `add_context_command!`,
+  `add_component_handler!`, `add_modal_handler!`) go through one `InteractionCreate`
+  handler: one handler runs per interaction, an exact `custom_id` wins over a `Regex`, then the
+  first matching `Regex`. They're no longer separate tagged event handlers.
+- `Client` takes a `shard=(index, count)` keyword. The default is still one shard per Julia
+  process; a warning says when Discord recommends more shards.
+- A text command's default pattern needs a space or the end of the message after the name
+  (`!echoes` no longer runs `echo`), and special characters in names and separators are
+  literal.
 
 **Types**
 
@@ -91,6 +103,8 @@ no longer exists, and neither do many of its endpoints, fields and events.
   `auto_moderation_rules`, `Invite.guild_scheduled_event`.
 - Threads are cached, but not added to their guild's channels.
 - `Snowflake` is exported.
+- A `Member` prints as `<@id>`, like a `User` (Discord deprecated `<@!id>`). `plaintext`
+  shows users by display name, and members by nickname for both mention forms.
 
 **REST**
 
@@ -106,6 +120,14 @@ no longer exists, and neither do many of its endpoints, fields and events.
 - `create_message` takes `files`; the `file` keyword still works. The old pin endpoints
   (`get_pinned_messages`, `add_pinned_channel_message`, `delete_pinned_channel_message`) are
   deprecated by Discord: use `get_channel_pins`, `pin_message` and `unpin_message`.
+  `retrieve(c, Message, channel; pinned=true)` uses `get_channel_pins`, so it returns
+  `PinnedMessages`.
+- Every endpoint function takes keywords: the JSON body for POST, PUT and PATCH, query
+  parameters for GET and DELETE, and `reason` everywhere. Requests with no parameters send
+  an empty JSON object as their body.
+- `edit_response` takes `embed`, like `respond`. `sync_commands!` returns
+  `Dict{Nullable{Snowflake}, Response{Vector{ApplicationCommand}}}`.
+- `get_guild_member` (and `retrieve(c, Member, ...)`) is served from the cache when it can.
 
 ### Fixed
 
@@ -117,4 +139,23 @@ no longer exists, and neither do many of its endpoints, fields and events.
 - Enums were sent by name instead of by value.
 - A predicate that threw skipped all later handlers, and expired handlers made `dispatch`
   fail.
+- `add_command!` dropped `fallback_allowed`, `fallback_permissions` and
+  `fallback_cooldown`.
+- `set_prefix!(c, '!', guild)` set the global prefix to `"!<guild ID>"`.
+- `add_handler!` with a `Union` of event types dropped `until`, and unions of three or more
+  types weren't split correctly.
+- An expired handler could still run once, and handlers with `count` or `timeout` stayed in
+  `c.handlers` forever.
+- `disable_cache!(f, c)` could leak into calls made outside `f`, and needed a sleep.
+- Removing a member (or a ban) in an unavailable guild threw; reactions with an emoji
+  without an `id` field threw.
+- `upload_file` never closed the file it opened.
+- The help command (`add_help!`) didn't sort the commands it lists.
+- A guild outage (`GuildDelete` with `unavailable`) dropped the guild from the cache; it's
+  now kept and marked unavailable. Leaving a guild also removes its threads from the cache.
+- Scheduled events, stage instances and soundboard sounds of cached guilds are kept up to
+  date by their events.
+- Type docstrings showed as `Base.Docs.DocStr(...)` in the REPL on Julia 1.11+.
+- `split_message` took minutes on long texts (it's linear now) and its doc examples didn't
+  match its output.
 - Many more, found by testing against the documentation's examples and a live bot.

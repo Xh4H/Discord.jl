@@ -10,9 +10,7 @@ Sent when an [`AutoModerationRule`](@ref) is created.
 struct AutoModerationRuleCreate <: AbstractEvent
     rule::AutoModerationRule
 end
-@boilerplate AutoModerationRuleCreate :docs :mock
-AutoModerationRuleCreate(; kwargs...) = AutoModerationRuleCreate(AutoModerationRule(; kwargs...))
-AutoModerationRuleCreate(d::Dict{Symbol, Any}) = AutoModerationRuleCreate(; d...)
+@boilerplate AutoModerationRuleCreate :docs :mock :wrapper
 
 """
 Sent when an [`AutoModerationRule`](@ref) is updated.
@@ -20,9 +18,7 @@ Sent when an [`AutoModerationRule`](@ref) is updated.
 struct AutoModerationRuleUpdate <: AbstractEvent
     rule::AutoModerationRule
 end
-@boilerplate AutoModerationRuleUpdate :docs :mock
-AutoModerationRuleUpdate(; kwargs...) = AutoModerationRuleUpdate(AutoModerationRule(; kwargs...))
-AutoModerationRuleUpdate(d::Dict{Symbol, Any}) = AutoModerationRuleUpdate(; d...)
+@boilerplate AutoModerationRuleUpdate :docs :mock :wrapper
 
 """
 Sent when an [`AutoModerationRule`](@ref) is deleted.
@@ -30,9 +26,7 @@ Sent when an [`AutoModerationRule`](@ref) is deleted.
 struct AutoModerationRuleDelete <: AbstractEvent
     rule::AutoModerationRule
 end
-@boilerplate AutoModerationRuleDelete :docs :mock
-AutoModerationRuleDelete(; kwargs...) = AutoModerationRuleDelete(AutoModerationRule(; kwargs...))
-AutoModerationRuleDelete(d::Dict{Symbol, Any}) = AutoModerationRuleDelete(; d...)
+@boilerplate AutoModerationRuleDelete :docs :mock :wrapper
 
 """
 Sent when an [`AutoModerationRule`](@ref) triggers and runs an action, e.g. when a message is

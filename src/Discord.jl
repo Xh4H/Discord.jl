@@ -28,12 +28,6 @@ donothing(args...; kwargs...) = nothing
 alwaystrue(args...; kwargs...) = true
 alwaysfalse(args...; kwargs...) = false
 
-# Run a function with an acquired semaphore.
-function withsem(f::Function, s::Base.Semaphore)
-    Base.acquire(s)
-    try f() finally Base.release(s) end
-end
-
 # Precompile all methods of a function, running it if force is set.
 function compile(f::Function, force::Bool; kwargs...)
     for m in methods(f)

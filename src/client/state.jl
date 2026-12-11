@@ -87,8 +87,8 @@ Base.setindex!(s::Store{<:AbstractDict, CacheNever}, value, key) = s
 function Base.setindex!(s::Store{<:AbstractDict, CacheFilter}, value, key)
     try
         s.strat.f(value) === true && setindex!(s.data, value, key)
-    catch
-        # TODO: Log this?
+    catch e
+        @warn "Cache filter function threw an exception" exception=(e, catch_backtrace())
     end
     return s
 end
@@ -105,7 +105,7 @@ mutable struct State
     messages::Store                        # Message ID -> message.
     presences::Dict{Snowflake, Store}      # Guild ID -> user ID -> presence.
     members::Dict{Snowflake, Store}        # Guild ID -> member ID -> member.
-    sem::Base.Semaphore                    # Internal mutex.
+    lock::ReentrantLock                    # Guards message reactions.
     strats::Dict{DataType, CacheStrategy}  # Caching strategies per type.
 end
 
@@ -121,7 +121,7 @@ function State(strats::Dict{DataType, <:CacheStrategy})
         Store(strats[Message], Message),                # messages
         Dict(),              # presences
         Dict(),              # members
-        Base.Semaphore(1),   # sem
+        ReentrantLock(),     # lock
         strats,              # strats
     )
 end
@@ -225,7 +225,14 @@ function Base.put!(s::State, m::Message; kwargs...)
     return m
 end
 
+# put! returns the guild with everything cached about it (all its members, for instance),
+# which takes time for a big guild. cache! only stores it.
 function Base.put!(s::State, g::Guild; kwargs...)
+    cache!(s, g; kwargs...)
+    return get(s, Guild; guild=g.id)
+end
+
+function cache!(s::State, g::Guild; kwargs...)
     # Replace members and presences with IDs that can be looked up later.
     ms = coalesce(g.members, Member[])
     ps = coalesce(g.presences, Presence[])
@@ -247,8 +254,7 @@ function Base.put!(s::State, g::Guild; kwargs...)
     put!(s, threads; kwargs..., guild=g.id)
     foreach(m -> put!(s, m; kwargs..., guild=g.id), ms)
     foreach(p -> put!(s, p; kwargs..., guild=g.id), ps)
-
-    return get(s, Guild; guild=g.id)
+    return
 end
 
 function Base.put!(s::State, ms::Vector{Message}; kwargs...)
@@ -338,7 +344,7 @@ function Base.put!(s::State, e::Emoji; kwargs...)
     user = kwargs[:user]
     haskey(s.messages, message) || return e
 
-    withsem(s.sem) do
+    lock(s.lock) do
         m = s.messages[message]
         isclient = !ismissing(s.user) && s.user.id == user
         if ismissing(m.reactions)
@@ -361,7 +367,7 @@ function Base.put!(s::State, e::Emoji; kwargs...)
 end
 
 # Whether two emojis are the same: custom emojis by ID, Unicode emojis by name.
-sameemoji(a::Emoji, b::Emoji) = a.id === nothing ? b.id === nothing && a.name == b.name : a.id == b.id
+sameemoji(a::Emoji, b::Emoji) = isunicode(a) ? isunicode(b) && a.name == b.name : a.id == b.id
 
 # Insert or update a value in the cache.
 insert_or_update!(d, k, v; kwargs...) = d[k] = haskey(d, k) ? merge(d[k], v) : v

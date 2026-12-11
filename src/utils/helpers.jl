@@ -168,13 +168,12 @@ end
 Base.print(io::IO, c::DiscordChannel) = print(io, "<#$(c.id)>")
 Base.print(io::IO, r::Role) = print(io, "<@&$(r.id)>")
 Base.print(io::IO, u::User) = print(io, "<@$(u.id)>")
+# Members are mentioned like users (Discord shows their nickname either way).
 function Base.print(io::IO, m::Member)
     if ismissing(m.user)
         print(io, something(coalesce(m.nick, "<unknown member>"), "<unknown member>"))
-    elseif ismissing(m.nick) || m.nick === nothing
-        print(io, m.user)
     else
-        print(io, "<@!$(m.user.id)>")
+        print(io, m.user)
     end
 end
 function Base.print(io::IO, e::Emoji)
@@ -260,21 +259,24 @@ end
 
 
 """
-    split_message(text::AbstractString; chunk_limit::UInt=2000,
-                  extrastyles::Vector{Regex}=Vector{Regex}(),
-                  forcesplit::Bool = true) -> Vector{String}
+    split_message(
+        text::AbstractString;
+        chunk_limit::Int=2000,
+        extrastyles::Vector{Regex}=Regex[],
+        forcesplit::Bool=true,
+    ) -> Vector{String}
 
-Split a message into chunks with at most chunk_limit length, preserving formatting.
+Split a message into chunks of at most `chunk_limit` characters, preserving formatting.
 
-The `chunk_limit` has as default the 2000 character limit of Discord's messages,
-but can be changed to any nonnegative integer.
+The `chunk_limit` defaults to the 2000 character limit of Discord's messages, but can be
+changed to any positive integer.
 
-Formatting is specified by [`STYLES`](@ref)) and can be aggregated
-with the `extrastyles` argument.
+Formatting is specified by [`STYLES`](@ref), and more styles can be given with the
+`extrastyles` argument.
 
-Discord limits messages to 2000, so the code forces split if format breaking
-cannot be avoided. If desired, however, this behavior can be lifter by setting
-`forcesplit` to false.
+Chunks are split before formatted text when they can, and at a space when they can. When
+formatted text is longer than a chunk, it's split anyway, unless `forcesplit` is `false`: the
+rest of the text is then left in the last chunk, which can be longer than the limit.
 
 ## Examples
 ```jldoctest; setup=:(using Discord)
@@ -291,76 +293,73 @@ julia> split_message("**hello**, *world*", chunk_limit=10)
  "*world*"
 
 julia> split_message("**hello**, _*beautiful* world_", chunk_limit=15)
-┌ Warning: message was forced-split to fit the desired chunk length limit 15
-└ @ Main REPL[66]:28
 3-element Vector{String}:
  "**hello**,"
- "_*beautiful* wo"
- "rld_"
+ "_*beautiful*"
+ "world_"
 
 julia> split_message("**hello**, _*beautiful* world_", chunk_limit=15, forcesplit=false)
-┌ Warning: message could not be split into chunks smaller than the length limit 15
-└ @ Main REPL[66]:32
 2-element Vector{String}:
  "**hello**,"
  "_*beautiful* world_"
 
-julia> split_message("**hello**\n=====\n", 12)
-2-element Vector{String}:
- "**hello**\n=="
- "==="
-
-julia> split_message("**hello**\n≡≡≡≡≡\n", chunk_limit=12, extrastyles = [r"\n≡+\n"])
+julia> split_message("**hello**\\n≡≡≡≡≡\\n", chunk_limit=12, extrastyles=[r"\\n≡+\\n"])
 2-element Vector{String}:
  "**hello**"
  "≡≡≡≡≡"
+```
 """
-function split_message(text::AbstractString; chunk_limit::Int=2000,
-                       extrastyles::Vector{Regex}=Vector{Regex}(),
-                       forcesplit::Bool = true)
+function split_message(
+    text::AbstractString;
+    chunk_limit::Int=2000,
+    extrastyles::Vector{Regex}=Regex[],
+    forcesplit::Bool=true,
+)
+    chunk_limit > 0 || throw(ArgumentError("chunk_limit must be positive"))
     chunks = String[]
     text = strip(text)
+    styles = union(STYLES, extrastyles)
 
     while !isempty(text)
-        if length(text) ≤ chunk_limit
-            push!(chunks, strip(text))
-            return chunks
-        end
-        # get ranges associated with the formattings
-        # mranges = vcat(findall.(union(STYLES, extrastyles),Ref(text))...) can't use findall in julia 1.0 and 1.1 ...
-        mranges = [m.offset:m.offset+ncodeunits(m.match)-1 for m in vcat(collect.(eachmatch.(union(STYLES, extrastyles), text))...)]
-        # filter ranges to eliminate inner formattings
-        franges = filter_ranges(mranges)
-        # get ranges that get split apart by the chunk limit - there should be only one, unless text is ill-formatted
-        splitranges = filter(r -> (length(text[1:r[1]]) ≤ chunk_limit) & (length(text[1:r[end]]) > chunk_limit), franges)
-
-        if length(splitranges) > 0
-            stop = minimum(map(r -> prevind(text, r[1]), splitranges))
-        end
-
-        if length(splitranges) == 0
-            # get highest valid unicode index if no range is split apart
-            stop = maximum(filter(n -> length(text[1:n])≤chunk_limit, thisind.(Ref(text), 1:ncodeunits(text))))
-        elseif (stop == 0) && (forcesplit == true)
-            # get highest valid unicode if format breaking cannot be avoided and forcesplit is true
-            stop = maximum(filter(n -> length(text[1:n])≤chunk_limit, thisind.(Ref(text), 1:ncodeunits(text))))
-            # @warn "message was forced-split to fit the desired chunk length limit $chunk_limit"
-        elseif stop == 0
-            # give up at this point if current chunk cannot be split and `forcesplit` is set to false
-            push!(chunks, strip(text))
-            # @warn "message could not be split into chunks smaller than the length limit $chunk_limit"
+        # The index of the last character that fits.
+        limit = nextind(text, 0, chunk_limit)
+        if limit >= lastindex(text)
+            push!(chunks, text)
             return chunks
         end
 
-        # splits preferably at a space-like character
-        lastspace = findlast(isspace, text[1:stop])
-        if lastspace !== nothing
-            stop = lastspace
+        # The formatted parts (byte ranges) that start in this chunk, without the ones
+        # inside others.
+        ranges = UnitRange{Int}[]
+        for st in styles, m in eachmatch(st, text)
+            m.offset > limit && break
+            push!(ranges, m.offset:m.offset+ncodeunits(m.match)-1)
+        end
+        ranges = filter_ranges(ranges)
+        # The ones cut by the limit (there should be only one, unless the text is
+        # ill-formatted): the chunk ends before them.
+        cut = filter(r -> last(r) >= nextind(text, limit), ranges)
+
+        stop = if isempty(cut)
+            limit
+        else
+            before = prevind(text, minimum(first, cut))
+            if before > 0
+                before
+            elseif forcesplit
+                limit  # The formatting can't be kept.
+            else
+                push!(chunks, text)  # Give up: keep the rest whole.
+                return chunks
+            end
         end
 
-        # push chunk and select remaining text
-        push!(chunks, strip(text[1:stop]))
-        text = strip(text[nextind(text, stop):end])
+        # Split at a space, if there is one.
+        lastspace = findlast(isspace, SubString(text, 1, stop))
+        lastspace === nothing || (stop = lastspace)
+
+        push!(chunks, strip(SubString(text, 1, stop)))
+        text = strip(SubString(text, nextind(text, stop)))
     end
 
     return chunks
@@ -371,53 +370,43 @@ end
     plaintext(c::Client, m::Message) -> String
 
 Get the [`Message`](@ref) contents with any [`User`](@ref) mentions replaced with their
-plaintext. If a [`Client`](@ref) is provided, [`DiscordChannel`](@ref)s [`Role`](@ref) are
-also replaced. However, only channels and roles stored in state are replaced; no API
-requests are made.
+display name. If a [`Client`](@ref) is provided, members are shown with their nickname, and
+[`DiscordChannel`](@ref) and [`Role`](@ref) mentions are also replaced. However, only
+members, channels and roles stored in state are used; no API requests are made.
 """
-function plaintext(m::Message)
-    content = m.content
+plaintext(m::Message) = replace_user_mentions(displayname, m)
 
-    for u in coalesce(m.mentions, User[])
-        name = "@$(u.username)"
-        content = replace(content, "<@$(u.id)>" => name)
-        content = replace(content, "<@!$(u.id)>" => name)
+function plaintext(c::Client, m::Message)
+    content = replace_user_mentions(m) do u
+        member = get(c.state, Member; guild=m.guild_id, user=u.id)
+        member !== nothing && member.nick isa String ? member.nick : displayname(u)
+    end
+
+    for r in coalesce(m.mention_roles, Snowflake[])
+        role = get(c.state, Role; guild=m.guild_id, role=r)
+        role === nothing || (content = replace(content, "<@&$r>" => "@$(role.name)"))
+    end
+
+    for cap in unique(eachmatch(r"<#(\d+?)>", content))
+        ch = get(c.state, DiscordChannel; channel=parse(Snowflake, first(cap.captures)))
+        if ch !== nothing && ch.name isa String
+            content = replace(content, cap.match => "#$(ch.name)")
+        end
     end
 
     return content
 end
 
-function plaintext(c::Client, m::Message)
+# The name of a user that Discord shows.
+displayname(u::User) = something(coalesce(u.global_name, nothing), u.username)
+
+# Replace the user mentions of a message with "@" and a name.
+function replace_user_mentions(name::Function, m::Message)
     content = m.content
-
     for u in coalesce(m.mentions, User[])
-        member = get(c.state, Member; guild=m.guild_id, user=u.id)
-        nick = if member !== nothing && member.nick isa String
-            "@$(member.nick)"
-        else
-            "@$(u.username)"
-        end
-        content = replace(content, "<@$(u.id)>" => "@$(u.username)")
-        content = replace(content, "<@!$(u.id)>" => "@$nick")
+        n = "@" * name(u)
+        content = replace(content, "<@$(u.id)>" => n, "<@!$(u.id)>" => n)
     end
-
-    guild = get(c.state, Guild; guild=m.guild_id)
-    if guild !== nothing
-        for r in coalesce(m.mention_roles, Snowflake[])
-            role = get(c.state, Role; guild=m.guild_id, role=r)
-            if role !== nothing
-                content = replace(content, "<@&$r>" => "@$(role.name)")
-            end
-        end
-
-        for cap in unique(eachmatch(r"<#(\d+?)>", content))
-            ch = get(c.state, DiscordChannel; channel=parse(Snowflake, first(cap.captures)))
-            if ch !== nothing
-                content = replace(content, cap.match => "#$(ch.name)")
-            end
-        end
-    end
-
     return content
 end
 
@@ -455,7 +444,7 @@ Send a [`Message`](@ref) with a file [`Attachment`](@ref). Any keywords are pass
 [`create_message`](@ref).
 """
 function upload_file(c::Client, ch::DiscordChannel, path::AbstractString; kwargs...)
-    return create_message(c, ch.id; kwargs..., file=open(path))
+    return create_message(c, ch.id; kwargs..., files=path)
 end
 
 """
@@ -494,9 +483,9 @@ specified, all CRUD functions are wrapped.
 Wrapping all CRUD functions:
 ```julia
 @fetch begin
-    guild_resp = create(c, Guild; name="foo")
-    guild_resp.ok || error("Request for new guild failed")
-    channel_resp = retrieve(c, DiscordChannel, guild_resp.val)
+    guild_resp = retrieve(c, Guild, guild_id)
+    guild_resp.ok || error("Request for the guild failed")
+    channels_resp = retrieve(c, DiscordChannel, guild_resp.val)
 end
 ```
 Wrapping only calls to `retrieve`:
@@ -508,12 +497,7 @@ end
 ```
 """
 macro fetch(exs...)
-    validate_fetch(exs...)
-    fns = length(exs) == 1 ? CRUD_FNS : exs[1:end-1]
-    ex = wrapfn!(exs[end], fns, :fetch)
-    quote
-        $ex
-    end
+    return fetchmacro(exs, :fetch; deferred=false)
 end
 
 """
@@ -522,12 +506,7 @@ end
 Identical to [`@fetch`](@ref), but calls are wrapped with [`fetchval`](@ref) instead.
 """
 macro fetchval(exs...)
-    validate_fetch(exs...)
-    fns = length(exs) == 1 ? CRUD_FNS : exs[1:end-1]
-    ex = wrapfn!(exs[end], fns, :fetchval)
-    quote
-        $ex
-    end
+    return fetchmacro(exs, :fetchval; deferred=false)
 end
 
 """
@@ -541,25 +520,20 @@ block.
 This will work:
 ```julia
 @deferred_fetch begin
-    guild_resp = create(c, Guild; name="foo")
-    channel_resp = retrieve(c, DiscordChannel, 123)
+    guild_resp = retrieve(c, Guild, guild_id)
+    channel_resp = retrieve(c, DiscordChannel, channel_id)
 end
 ```
 This will not, because the second call is dependent on the first value:
 ```julia
 @deferred_fetch begin
-    guild_resp = create(c, Guild; name="foo")
+    guild_resp = retrieve(c, Guild, guild_id)
     channels_resp = retrieve(c, DiscordChannel, guild_resp.val)
 end
 ```
 """
 macro deferred_fetch(exs...)
-    validate_fetch(exs...)
-    fns = length(exs) == 1 ? CRUD_FNS : exs[1:end-1]
-    ex = deferfn!(exs[end], fns, :fetch)
-    quote
-        $ex
-    end
+    return fetchmacro(exs, :fetch; deferred=true)
 end
 
 """
@@ -569,12 +543,14 @@ Identical to [`@deferred_fetch`](@ref), but `Future`s have [`fetchval`](@ref) ca
 them instead of `fetch`.
 """
 macro deferred_fetchval(exs...)
+    return fetchmacro(exs, :fetchval; deferred=true)
+end
+
+# Wrap the calls of a block for the macros above.
+function fetchmacro(exs::Tuple, wrapper::Symbol; deferred::Bool)
     validate_fetch(exs...)
     fns = length(exs) == 1 ? CRUD_FNS : exs[1:end-1]
-    ex = deferfn!(exs[end], fns, :fetchval)
-    quote
-        $ex
-    end
+    return deferred ? deferfn!(exs[end], fns, wrapper) : wrapfn!(exs[end], fns, wrapper)
 end
 
 # Validate the arguments to CRUD macros.
@@ -603,9 +579,9 @@ deferfn!(ex, ::Tuple) = (esc(ex), Pair{Symbol, Symbol}[])
 function deferfn!(ex::Expr, fns::Tuple)
     renames = Pair{Symbol, Symbol}[]
 
-    if ex.head === :(=) && ex.args[2] isa  Expr && ex.args[2].args[1] in fns
+    if ex.head === :(=) && ex.args[2] isa Expr && ex.args[2].args[1] in fns
         newsym = gensym(ex.args[1])
-        push!(renames, ex.args[1] =>  newsym)
+        push!(renames, ex.args[1] => newsym)
         ex.args[1] = newsym
         map!(esc, ex.args, ex.args)
     else

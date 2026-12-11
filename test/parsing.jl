@@ -1,8 +1,8 @@
 @testset "Parsing" begin
     @testset "tryparse" begin
-        @test tryparse(c, Int, 123) == (123, nothing)
-        @test tryparse(c, Vector{UInt16}, Int[1, 2, 3]) == (UInt16[1, 2, 3], nothing)
-        val, e = @test_logs (:error, r"Parsing failed") tryparse(c, Int, Dict())
+        @test Discord.tryparseval(c, Int, 123) == (123, nothing)
+        @test Discord.tryparseval(c, Vector{UInt16}, Int[1, 2, 3]) == (UInt16[1, 2, 3], nothing)
+        val, e = @test_logs (:error, r"Parsing failed") Discord.tryparseval(c, Int, Dict())
         @test val === nothing
         @test e isa MethodError
     end

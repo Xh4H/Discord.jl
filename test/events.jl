@@ -273,5 +273,57 @@
             channel_id=msg[:channel_id], message_id=msg[:id], emoji=D(; id=nothing, name="🔥"),
         ))
         @test only(c.state.messages[mid].reactions).emoji.id == 10
+        # A reaction with no emoji ID at all (missing, not null) is a Unicode emoji too.
+        @test Discord.sameemoji(Emoji(; name="x"), Emoji(; id=nothing, name="x"))
+        @test !Discord.sameemoji(Emoji(; name="x"), Emoji(; id=1, name="x"))
+
+        # Scheduled events, stage instances and soundboard sounds of a guild stay up to date.
+        event = D(;
+            id="50", guild_id=string(gid), channel_id=nothing, creator_id="3", name="Party",
+            scheduled_start_time="2026-12-24T20:00:00Z", scheduled_end_time=nothing,
+            privacy_level=2, status=1, entity_type=3, entity_id=nothing, entity_metadata=nothing,
+        )
+        send("GUILD_SCHEDULED_EVENT_CREATE", event)
+        @test only(c.state.guilds[gid].guild_scheduled_events).name == "Party"
+        send("GUILD_SCHEDULED_EVENT_UPDATE", merge(event, D(; name="Feast")))
+        @test only(c.state.guilds[gid].guild_scheduled_events).name == "Feast"
+        send("GUILD_SCHEDULED_EVENT_DELETE", event)
+        @test isempty(c.state.guilds[gid].guild_scheduled_events)
+        stage = D(;
+            id="60", guild_id=string(gid), channel_id="3", topic="Q&A", privacy_level=2,
+            guild_scheduled_event_id=nothing,
+        )
+        send("STAGE_INSTANCE_CREATE", stage)
+        @test only(c.state.guilds[gid].stage_instances).topic == "Q&A"
+        send("STAGE_INSTANCE_DELETE", stage)
+        @test isempty(c.state.guilds[gid].stage_instances)
+        sound = D(;
+            name="quack", sound_id="70", volume=1.0, emoji_id=nothing, emoji_name="🦆",
+            guild_id=string(gid), available=true,
+        )
+        send("GUILD_SOUNDBOARD_SOUND_CREATE", sound)
+        send("GUILD_SOUNDBOARD_SOUNDS_UPDATE", D(; guild_id=string(gid), soundboard_sounds=[merge(sound, D(; volume=0.5))]))
+        @test only(c.state.guilds[gid].soundboard_sounds).volume == 0.5
+        send("GUILD_SOUNDBOARD_SOUND_DELETE", D(; sound_id="70", guild_id=string(gid)))
+        @test isempty(c.state.guilds[gid].soundboard_sounds)
+
+        # An outage keeps the guild, marked unavailable.
+        send("GUILD_DELETE", D(; id=string(gid), unavailable=true))
+        @test c.state.guilds[gid] isa Guild
+        @test c.state.guilds[gid].unavailable === true
+        # Leaving the guild forgets it, with its channels and threads.
+        send("THREAD_CREATE", merge(th, D(; guild_id=string(gid), newly_created=true)))
+        send("GUILD_DELETE", D(; id=string(gid)))
+        @test !haskey(c.state.guilds, gid)
+        @test !haskey(c.state.channels, tid)
+
+        # Members of unavailable guilds can be removed.
+        c.state.guilds[99] = UnavailableGuild(; id=99, unavailable=true)
+        send("GUILD_MEMBER_ADD", merge(member, D(; guild_id="99")))
+        @test haskey(c.state.members[99], uid)
+        send("GUILD_MEMBER_REMOVE", D(; guild_id="99", user=fixture("user")))
+        @test !haskey(c.state.members[99], uid)
+        send("GUILD_BAN_ADD", D(; guild_id="99", user=fixture("user")))
+        @test c.state.guilds[99] isa UnavailableGuild
     end
 end

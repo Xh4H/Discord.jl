@@ -9,9 +9,8 @@ export get_current_application,
 
 Get the application of the [`Client`](@ref).
 """
-function get_current_application(c::Client)
-    return Response{Dict{Symbol, Any}}(c, :GET, "/applications/@me")
-end
+@endpoint(Dict{Symbol, Any}, GET, get_current_application(),
+    "/applications/@me")
 
 """
     edit_current_application(c::Client; kwargs...) -> Dict{Symbol, Any}
@@ -20,29 +19,28 @@ Edit the application of the [`Client`](@ref), e.g. its `description`, `icon` or
 `interactions_endpoint_url`.
 More details [here](https://discord.com/developers/docs/resources/application#edit-current-application).
 """
-function edit_current_application(c::Client; kwargs...)
-    return Response{Dict{Symbol, Any}}(c, :PATCH, "/applications/@me"; body=kwargs)
-end
+@endpoint(Dict{Symbol, Any}, PATCH, edit_current_application(),
+    "/applications/@me")
 
 """
     get_application_activity_instance(c::Client, instance::AbstractString) -> Dict{Symbol, Any}
 
 Get a running instance of an activity of the application.
 """
-function get_application_activity_instance(c::Client, instance::AbstractString)
-    endpoint = "/applications/$(application_id(c))/activity-instances/$instance"
-    return Response{Dict{Symbol, Any}}(c, :GET, endpoint)
-end
+@endpoint(
+    Dict{Symbol, Any}, GET, get_application_activity_instance(instance::AbstractString),
+    "/applications/$(application_id(c))/activity-instances/$instance",
+)
 
 """
     get_application_role_connection_metadata_records(c::Client) -> Vector{Dict{Symbol, Any}}
 
 Get the role connection metadata records of the application.
 """
-function get_application_role_connection_metadata_records(c::Client)
-    endpoint = "/applications/$(application_id(c))/role-connections/metadata"
-    return Response{Vector{Dict{Symbol, Any}}}(c, :GET, endpoint)
-end
+@endpoint(
+    Vector{Dict{Symbol, Any}}, GET, get_application_role_connection_metadata_records(),
+    "/applications/$(application_id(c))/role-connections/metadata",
+)
 
 """
     update_application_role_connection_metadata_records(

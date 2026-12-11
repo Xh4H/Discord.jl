@@ -8,18 +8,16 @@ export get_current_user_voice_state,
 
 Get the [`VoiceState`](@ref) of the [`Client`](@ref) in a [`Guild`](@ref).
 """
-function get_current_user_voice_state(c::Client, guild::Integer)
-    return Response{VoiceState}(c, :GET, "/guilds/$guild/voice-states/@me")
-end
+@endpoint(VoiceState, GET, get_current_user_voice_state(guild),
+    "/guilds/$guild/voice-states/@me")
 
 """
     get_user_voice_state(c::Client, guild::Integer, user::Integer) -> VoiceState
 
 Get the [`VoiceState`](@ref) of a [`User`](@ref) in a [`Guild`](@ref).
 """
-function get_user_voice_state(c::Client, guild::Integer, user::Integer)
-    return Response{VoiceState}(c, :GET, "/guilds/$guild/voice-states/$user")
-end
+@endpoint(VoiceState, GET, get_user_voice_state(guild, user),
+    "/guilds/$guild/voice-states/$user")
 
 """
     modify_current_user_voice_state(c::Client, guild::Integer; kwargs...)
@@ -27,15 +25,13 @@ end
 Modify the [`VoiceState`](@ref) of the [`Client`](@ref) in a Stage: `channel_id`, `suppress`, or
 `request_to_speak_timestamp` (a `DateTime`).
 """
-function modify_current_user_voice_state(c::Client, guild::Integer; kwargs...)
-    return Response(c, :PATCH, "/guilds/$guild/voice-states/@me"; body=kwargs)
-end
+@endpoint(Nothing, PATCH, modify_current_user_voice_state(guild),
+    "/guilds/$guild/voice-states/@me")
 
 """
     modify_user_voice_state(c::Client, guild::Integer, user::Integer; kwargs...)
 
 Modify the [`VoiceState`](@ref) of a [`User`](@ref) in a Stage: `channel_id` and `suppress`.
 """
-function modify_user_voice_state(c::Client, guild::Integer, user::Integer; kwargs...)
-    return Response(c, :PATCH, "/guilds/$guild/voice-states/$user"; body=kwargs)
-end
+@endpoint(Nothing, PATCH, modify_user_voice_state(guild, user),
+    "/guilds/$guild/voice-states/$user")

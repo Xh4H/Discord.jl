@@ -25,6 +25,10 @@
         @test a[3]["X-Audit-Log-Reason"] == "rename"
         @test jsonof(a[4]) == Dict(:name => "x")
         @test !haskey(args(:DELETE, "/channels/1")[3], "X-Audit-Log-Reason")
+        # Requests with a body but no parameters send an empty JSON object; others send none.
+        @test args(:PUT, "/channels/1/pins/2")[4] == "{}"
+        @test args(:PUT, "/channels/1/pins/2"; body=(; reason="r"))[4] == "{}"
+        @test length(args(:GET, "/channels/1")) == 3
     end
 
     @testset "Query strings and dates" begin

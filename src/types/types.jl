@@ -20,7 +20,7 @@ const Permissions = UInt128
 permissions(x::AbstractString) = parse(Permissions, x)
 permissions(x::Integer) = Permissions(x)
 
-# TODO: Put these in helpers?
+# The parts of a snowflake.
 snowflake2datetime(s::Snowflake) = unix2datetime(((s >> 22) + DISCORD_EPOCH) / 1000)
 worker_id(s::Snowflake) = (s & 0x3e0000) >> 17
 process_id(s::Snowflake) = (s & 0x1f000) >> 12
@@ -170,6 +170,18 @@ macro constructors(T)
     end
 end
 
+# Define constructors for a type that wraps one object, e.g. an event whose payload is a
+# whole message: from the object's keywords, or from its Dict.
+macro wrapper(T)
+    TT = eval(T)
+    fieldcount(TT) == 1 || throw(ArgumentError("$TT must have exactly one field"))
+    F = fieldtype(TT, 1)
+    quote
+        $(esc(T))(; kwargs...) = $(esc(T))($F(; kwargs...))
+        $(esc(T))(d::Dict{Symbol, Any}) = $(esc(T))(; d...)
+    end
+end
+
 # Export all instances of an enum.
 macro exportenum(T)
     TT = eval(T)
@@ -204,14 +216,26 @@ macro fielddoc(T)
     map!(n -> rpad(n, width), ns, ns)
     ts = collect(map(f -> string(fieldtype(TT, f)), fields))
     map!(doctype, ts, ts)
-    docs = join(map(t -> "$(t[1]) :: $(t[2])", zip(ns, ts)), "\n")
+    docs = "\n## Fields\n\n```\n" * join(map(t -> "$(t[1]) :: $(t[2])", zip(ns, ts)), "\n") * "\n```\n"
 
     quote
-        doc = string(@doc $T)
-        docstring = doc * "\n## Fields\n\n```\n" * $docs * "\n```\n"
+        add_fielddoc!($(esc(T)), $docs)
+    end
+end
 
+# Append text to the docstring of a type.
+function add_fielddoc!(T::Type, text::String)
+    b = Base.Docs.Binding(parentmodule(T), nameof(T))
+    meta = Base.Docs.meta(parentmodule(T))
+    if haskey(meta, b) && haskey(meta[b].docs, Union{})
+        # Change the docstring in place: the docstring system isn't loaded at this point,
+        # so the text can't be read back as Markdown.
+        ds = meta[b].docs[Union{}]
+        ds.text = Core.svec(ds.text..., text)
+        ds.object = nothing
+    else
         Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
-            @doc docstring $T
+            Core.eval(parentmodule(T), :(@doc $text $(nameof(T))))
         end
     end
 end
@@ -254,30 +278,24 @@ macro mock(T)
     end
 end
 
-# Apply the above macros to a type.
+# Apply the above macros to a type, e.g. `@boilerplate T :constructors :docs`.
+const BOILERPLATE = Dict(
+    :constructors => Symbol("@constructors"),
+    :docs => Symbol("@fielddoc"),
+    :export => Symbol("@exportenum"),
+    :lower => Symbol("@lower"),
+    :merge => Symbol("@merge"),
+    :mock => Symbol("@mock"),
+    :wrapper => Symbol("@wrapper"),
+)
 macro boilerplate(T, exs...)
-    macros = map(e -> e.value, exs)
-
-    quote
-        @static if :constructors in $macros
-            @constructors $T
+    calls = map(exs) do ex
+        m = get(BOILERPLATE, ex.value) do
+            throw(ArgumentError("Unknown boilerplate: $(ex.value)"))
         end
-        @static if :docs in $macros
-            @fielddoc $T
-        end
-        @static if :export in $macros
-            @exportenum $T
-        end
-        @static if :lower in $macros
-            @lower $T
-        end
-        @static if :merge in $macros
-            @merge $T
-        end
-        @static if :mock in $macros
-            @mock $T
-        end
+        Expr(:macrocall, GlobalRef(@__MODULE__, m), __source__, T)
     end
+    return esc(Expr(:block, calls...))
 end
 
 include("overwrite.jl")

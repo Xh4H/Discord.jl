@@ -407,3 +407,33 @@ Of 220 routes usable by bots, 111 were missing; all are covered now, except the 
       README, and the LICENSE copyright line is unchanged
 - Left to the maintainer: merge `discord-api-v10` into `master`, check that GitHub Pages
   serves `gh-pages`, tag `v0.2.0`, and maybe register the package in General
+
+## Review fixes (2026-12-11)
+
+A code review of the branch, then fixes for everything it found. Suite: **716/716** offline
+on Julia 1.13.5 and 1.10.14; docs build (with doctests) clean; live suite passes.
+
+- [x] Bugs: `add_command!` dropped three fallbacks; `set_prefix!(c, ::Char, guild)` set the
+      global prefix; expired handlers were never removed (and could run once more); `Union`
+      handlers dropped `until`; `sameemoji` threw on a `missing` emoji ID; member removal threw
+      for unavailable guilds; `upload_file` leaked a file handle; help wasn't sorted; command
+      cooldowns could index `nothing`; the cache flag was read asynchronously (`set_cache`
+      slept to work around it); members were never served from the cache (`/members/{id}`);
+      `@fielddoc` stored `DocStr` reprs as docstrings on Julia 1.11+
+- [x] Dedup: `@endpoint` macro for 200 REST wrappers (uniform keywords and `reason`);
+      `:wrapper` boilerplate for 31 single-object events; one `fetchmacro` for the four
+      `@fetch` macros; generated component builders; `walk_options`; `Defaults.jl` helpers
+      (`cached_guild`, `touch_ids`, `remove_member!`, `update_guild_list!`); `plaintext`;
+      one `Handler` constructor; `add_handler!` forwards keywords and uses `Base.uniontypes`
+- [x] Design: one interaction router (O(1), one handler per interaction); default guild
+      handlers use `cache!` (no full guild rebuild per GUILD_CREATE/UPDATE) and commands read
+      the cached guild; `wait(c)` and waiting handlers use events/timers instead of polling;
+      `Opcode` enum; `shard` keyword and a recommended-shards warning; cache handlers for
+      scheduled events, stage instances and soundboard sounds; guild outages keep the guild;
+      bodyless requests send `{}`; linear `split_message`; locks instead of semaphores;
+      `Base.tryparse(c, ...)` → `tryparseval`
+- [x] Docs and nits: stale `create_guild` examples, CRUD pins use `get_channel_pins`,
+      `<@id>` member mentions, word boundary in default command patterns, typos, TODOs
+- [x] Re-run the live suite: **808/808** with `DISCORD_TEST_CHANNEL` (pins included);
+      **720/720** offline on Julia 1.13.5 and 1.10.14; docs build clean; `examples/rest.jl` and
+      `examples/crud.jl` run live

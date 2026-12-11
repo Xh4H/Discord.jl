@@ -12,63 +12,52 @@ export get_sticker,
 
 Get a [`Sticker`](@ref).
 """
-function get_sticker(c::Client, sticker::Integer)
-    return Response{Sticker}(c, :GET, "/stickers/$sticker")
-end
+@endpoint Sticker GET get_sticker(sticker) "/stickers/$sticker"
 
 """
     list_sticker_packs(c::Client) -> Vector{StickerPack}
 
 List the [`StickerPack`](@ref)s of standard stickers.
 """
-function list_sticker_packs(c::Client)
-    return Response{Vector{StickerPack}}(c, :GET, "/sticker-packs"; unwrap=:sticker_packs)
-end
+@endpoint(Vector{StickerPack}, GET, list_sticker_packs(),
+    "/sticker-packs", unwrap=:sticker_packs)
 
 """
     get_sticker_pack(c::Client, pack::Integer) -> StickerPack
 
 Get a [`StickerPack`](@ref).
 """
-function get_sticker_pack(c::Client, pack::Integer)
-    return Response{StickerPack}(c, :GET, "/sticker-packs/$pack")
-end
+@endpoint StickerPack GET get_sticker_pack(pack) "/sticker-packs/$pack"
 
 """
     list_guild_stickers(c::Client, guild::Integer) -> Vector{Sticker}
 
 List the [`Sticker`](@ref)s of a [`Guild`](@ref).
 """
-function list_guild_stickers(c::Client, guild::Integer)
-    return Response{Vector{Sticker}}(c, :GET, "/guilds/$guild/stickers")
-end
+@endpoint Vector{Sticker} GET list_guild_stickers(guild) "/guilds/$guild/stickers"
 
 """
     get_guild_sticker(c::Client, guild::Integer, sticker::Integer) -> Sticker
 
 Get a [`Sticker`](@ref) of a [`Guild`](@ref).
 """
-function get_guild_sticker(c::Client, guild::Integer, sticker::Integer)
-    return Response{Sticker}(c, :GET, "/guilds/$guild/stickers/$sticker")
-end
+@endpoint Sticker GET get_guild_sticker(guild, sticker) "/guilds/$guild/stickers/$sticker"
 
 """
     modify_guild_sticker(c::Client, guild::Integer, sticker::Integer; kwargs...) -> Sticker
 
 Modify the `name`, `description` or `tags` of a [`Sticker`](@ref).
 """
-function modify_guild_sticker(c::Client, guild::Integer, sticker::Integer; kwargs...)
-    return Response{Sticker}(c, :PATCH, "/guilds/$guild/stickers/$sticker"; body=kwargs)
-end
+@endpoint(Sticker, PATCH, modify_guild_sticker(guild, sticker),
+    "/guilds/$guild/stickers/$sticker")
 
 """
     delete_guild_sticker(c::Client, guild::Integer, sticker::Integer; reason=nothing)
 
 Delete a [`Sticker`](@ref) of a [`Guild`](@ref).
 """
-function delete_guild_sticker(c::Client, guild::Integer, sticker::Integer; kwargs...)
-    return Response(c, :DELETE, "/guilds/$guild/stickers/$sticker"; kwargs...)
-end
+@endpoint(Nothing, DELETE, delete_guild_sticker(guild, sticker),
+    "/guilds/$guild/stickers/$sticker")
 
 """
     create_guild_sticker(

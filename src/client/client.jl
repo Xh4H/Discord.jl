@@ -27,16 +27,30 @@ const DEFAULT_STRATEGIES = Dict{DataType, CacheStrategy}(
     Message        => CacheTTL(Hour(6)),
 )
 
+# The functions that handle interactions: application commands by type, name and guild
+# (`nothing` for global commands), components and modals by custom ID or by `Regex`.
+const CommandKey = Tuple{ApplicationCommandType, String, Nullable{Snowflake}}
+struct InteractionRoutes
+    commands::Dict{CommandKey, Function}
+    autocompletes::Dict{CommandKey, Function}
+    components::Dict{String, Function}
+    component_patterns::Vector{Pair{Regex, Function}}
+    modals::Dict{String, Function}
+    modal_patterns::Vector{Pair{Regex, Function}}
+end
+InteractionRoutes() = InteractionRoutes(Dict(), Dict(), Dict(), [], Dict(), [])
+
 # A versioned WebSocket connection.
 mutable struct Conn
     io
     v::Int
     closing::Bool           # Closed on purpose (or never opened): don't reconnect.
+    closed::Base.Event      # Notified when closing is set.
     reconnecting::Bool      # A reconnect is in progress.
     sent::Vector{Float64}   # Times of recent sends, for the gateway rate limit.
     lock::ReentrantLock     # Guards sent.
 end
-Conn(io, v::Int) = Conn(io, v, true, false, Float64[], ReentrantLock())
+Conn(io, v::Int) = Conn(io, v, true, Base.Event(), false, Float64[], ReentrantLock())
 
 """
     Client(
@@ -46,6 +60,7 @@ Conn(io, v::Int) = Conn(io, v, true, false, Float64[], ReentrantLock())
         presence::Union{Dict, NamedTuple}=Dict(),
         strategies::Dict{DataType, <:CacheStrategy}=Dict(),
         version::Int=$API_VERSION,
+        shard::Tuple{Int, Int}=(myid() - 1, nprocs()),
     ) -> Client
 
 A Discord bot. `Client`s can connect to the gateway, respond to events, and make REST API
@@ -78,7 +93,7 @@ must be followed, e.g. `presence=(status="idle", activities=[(name="chess", type
 
 ### Cache Control
 By default, most data that comes from Discord is cached for later use. However, to avoid
-memory leakage, not all of it is kept forever. The default setings are to keep everything
+memory leakage, not all of it is kept forever. The default settings are to keep everything
 but [`Message`](@ref)s, which are deleted after 6 hours, forever. Although the default
 settings are sufficient for most workloads, you can specify your own strategies per type
 with the `strategies` keyword. Keys can be any of the following:
@@ -100,10 +115,13 @@ The `version` keyword chooses the Version of the Discord API to use. Using anyth
 `$API_VERSION` is not officially supported by the Discord.jl developers.
 
 ### Sharding
-Sharding is handled automatically. The number of available processes is the number of
-shards that are created. See the
+Big bots split their guilds between several connections, or shards. The `shard` keyword is
+the client's shard index (from 0) and the number of shards. By default, there is one shard
+per Julia process (see `Distributed`), so sharding needs no code: start one `Client` in each
+process. See the
 [sharding example](https://github.com/Xh4H/Discord.jl/blob/master/examples/sharding.jl)
-for more details.
+for more details. If you start worker processes for something else, pass `shard=(0, 1)` to
+use a single connection. A warning is logged when Discord recommends more shards.
 """
 mutable struct Client
     token::String          # Bot token, always with a leading "Bot ".
@@ -127,6 +145,7 @@ mutable struct Client
     handlers::Dict{Type{<:AbstractEvent}, Dict{Symbol, AbstractHandler}}  # Event handlers.
     application_id::Nullable{Snowflake}  # The bot's application, from READY or the API.
     app_commands::Dict{Nullable{Snowflake}, Dict{Tuple{String, ApplicationCommandType}, Any}}  # Defined application commands, by guild (nothing: global).
+    interactions::InteractionRoutes  # Interaction handlers.
 
     function Client(
         token::String;
@@ -135,7 +154,9 @@ mutable struct Client
         presence::Union{Dict, NamedTuple}=Dict(),
         strategies::Dict{DataType, <:CacheStrategy}=Dict{DataType, CacheStrategy}(),
         version::Int=API_VERSION,
+        shard::Tuple{Int, Int}=(myid() - 1, nprocs()),
     )
+        0 <= shard[1] < shard[2] || throw(ArgumentError("Invalid shard: $shard"))
         token = startswith(token, "Bot ") ? token : "Bot $token"
         state = State(merge(DEFAULT_STRATEGIES, strategies))
         conn = Conn(nothing, 0)
@@ -157,8 +178,8 @@ mutable struct Client
             DateTime(0),  # last_ack
             version,      # version
             state,        # state
-            nprocs(),     # shards
-            myid() - 1,   # shard
+            shard[2],     # shards
+            shard[1],     # shard
             Limiter(),    # limiter
             false,        # ready
             true,         # use_cache
@@ -169,6 +190,7 @@ mutable struct Client
             Dict(),       # handlers
             nothing,      # application_id
             Dict(),       # app_commands
+            InteractionRoutes(),  # interactions
         )
 
         add_handler!(c, Defaults; tag=DEFAULT_HANDLER_TAG, priority=typemax(Int) - 10)
@@ -251,13 +273,13 @@ same event. Handlers with higher values execute before those with lower ones.
 
 ### Handler Expiry
 Handlers can have multiple types of expiries. The `count` keyword sets the number of times
-a handler is run before expiring. The `timeout` keyword determines how long the handler
+a handler is run before expiring (events that fail the predicate don't count). The `timeout` keyword determines how long the handler
 remains active. The `until` keyword takes a function which is called on the handler's
 previous results (in a `Vector`), and if it returns `true`, the handler expires. These
 keywords can be combined; the first condition to be met causes the handler to expire.
 
 ### Blocking Handlers + Result Collection
-To collect results from a handler, set the `wait` keyword along with `n`, `timeout`, and/or
+To collect results from a handler, set the `wait` keyword along with `count`, `timeout`, and/or
 `until`. The call will block until the handler expires, at which point the return value of
 each invocation is returned in a `Vector`.
 
@@ -281,7 +303,7 @@ add_handler!(c, handler; predicate=predicate, fallback=fallback)
 ```
 Assigning maximum priority to a handler:
 ```julia
-handler(:::Client, ::MessageCreate) = println("this runs before any other handlers!")
+handler(::Client, ::MessageCreate) = println("this runs before any other handlers!")
 add_handler!(c, handler; priority=typemax(Int))
 ```
 Adding a handler with various expiry conditions:
@@ -301,27 +323,11 @@ handler(::Client, e::MessageDelete) = @show e
 add_handler!(c, handler; compile=true, id=0xff)
 ```
 """
-function add_handler!(
-    c::Client,
-    handler::Function;
-    tag::Symbol=gensym(),
-    predicate::Function=alwaystrue,
-    fallback::Function=donothing,
-    priority::Int=DEFAULT_PRIORITY,
-    count::Nullable{Int}=nothing,
-    timeout::Nullable{Period}=nothing,
-    until::Function=alwaysfalse,
-    wait::Bool=false,
-    compile::Bool=false,
-    kwargs...,
-)
+function add_handler!(c::Client, handler::Function; wait::Bool=false, kwargs...)
     sigs = map(m -> m.sig.types[2:end], methods(handler).ms)
-    Ts = vcat(map(T -> T isa Union ? [T.a, T.b] : [T], map(last, sigs))...)
 
-    if isempty(Ts)
+    if isempty(sigs)
         throw(ArgumentError("Must specify at least one event type"))
-    elseif length(Ts) > 1 && wait
-        throw(ArgumentError("Can only wait for one event type at a time"))
     elseif any(s -> length(s) !== 2, sigs)
         throw(ArgumentError("Handlers must only accept 2 arguments"))
     elseif any(s -> s[1] !== Client, sigs)
@@ -330,21 +336,12 @@ function add_handler!(
         throw(ArgumentError("Second argument to handler must be <: AbstractEvent"))
     end
 
-    wait && return add_handler!(
-        c, Ts[1], handler;
-        tag=tag, predicate=predicate, fallback=fallback, priority=priority,
-        count=count, timeout=timeout, until=until, wait=wait,
-        compile=compile, kwargs...,
-    )
-
-    for T in Ts
-        add_handler!(
-            c, T, handler;
-            tag=tag, predicate=predicate, fallback=fallback, priority=priority,
-            count=count, timeout=timeout, until=until, wait=wait,
-            compile=compile, kwargs...,
-        )
+    Ts = unique(mapreduce(s -> Base.uniontypes(s[2]), vcat, sigs))
+    if wait
+        length(Ts) > 1 && throw(ArgumentError("Can only wait for one event type at a time"))
+        return add_handler!(c, only(Ts), handler; wait=true, kwargs...)
     end
+    foreach(T -> add_handler!(c, T, handler; kwargs...), Ts)
 end
 
 function add_handler!(
@@ -366,21 +363,17 @@ function add_handler!(
         throw(ArgumentError("Can't wait for a handler with a disconnected Client"))
     elseif wait && T isa Union
         throw(ArgumentError("Can only wait for one event at a time"))
-    elseif wait && all(isequal(nothing), [count, timeout, until])
+    elseif wait && count === nothing && timeout === nothing && until === alwaysfalse
         throw(ArgumentError("Can't wait for a handler with no expiry"))
     end
 
     if T isa Union
-        add_handler!(
-            c, T.a, handler;
-            tag=tag, predicate=predicate, fallback=fallback, priority=priority,
-            count=count, timeout=timeout, compile=compile, kwargs...,
-        )
-        add_handler!(
-            c, T.b, handler;
-            tag=tag, predicate=predicate, fallback=fallback, priority=priority,
-            count=count, timeout=timeout, compile=compile, kwargs...,
-        )
+        for U in Base.uniontypes(T)
+            add_handler!(
+                c, U, handler;
+                tag, predicate, fallback, priority, count, timeout, until, compile, kwargs...,
+            )
+        end
         return
     end
 
@@ -388,7 +381,10 @@ function add_handler!(
     h = Handler{T}(predicate, handler, fallback, priority, count, timeout, until, col)
     puthandler!(c, h, tag, compile; kwargs...)
 
-    return wait ? take!(h) : nothing
+    wait || return nothing
+    vals = take!(h)
+    retire!(c, tag, h)
+    return vals
 end
 
 add_handler!(handler::Function, c::Client; kwargs...) = add_handler!(c, handler; kwargs...)
@@ -429,21 +425,26 @@ handlers which maintain the client state. If you do want to delete a default han
 [`DEFAULT_HANDLER_TAG`](@ref).
 """
 function delete_handler!(c::Client, T::Type{<:AbstractEvent}, tag::Symbol)
-    hs = get(c.handlers, T, Dict())
-    h = get(hs, tag, nothing)
-    if h !== nothing
-        put!(h, results(h))
-        delete!(hs, tag)
-    end
+    h = get(get(c.handlers, T, Dict()), tag, nothing)
+    h === nothing || retire!(c, tag, h)
 end
 function delete_handler!(c::Client, T::Type{<:AbstractEvent})
-    foreach(p -> delete_handler!(c, T, p.first), get(c.handlers, T, Dict()))
+    foreach(tag -> delete_handler!(c, T, tag), collect(keys(get(c.handlers, T, Dict()))))
     delete!(c.handlers, T)
 end
 
-# Get all handlers for a specific event.
+# Remove a handler, unless another one took its tag, and send its results to anyone waiting.
+function retire!(c::Client, tag::Symbol, h::AbstractHandler)
+    hs = get(c.handlers, eltype(h), nothing)
+    hs !== nothing && get(hs, tag, nothing) === h && delete!(hs, tag)
+    put!(h, results(h))
+end
+
+# Get all handlers for a specific event. Expired handlers are removed on the way.
 function handlers(c::Client, T::Type{<:AbstractEvent})
-    return collect(filter(p -> !isexpired(p.second), get(c.handlers, T, Dict())))
+    hs = collect(get(c.handlers, T, Dict()))
+    foreach(p -> isexpired(p.second) && retire!(c, p.first, p.second), hs)
+    return filter(p -> !isexpired(p.second), hs)
 end
 
 # Get all handlers that should be run for an event, including catch-alls and fallbacks.
@@ -489,8 +490,7 @@ function logkws(c::Client; kwargs...)
     return kws
 end
 
-# Parse some data (usually a Dict from JSON), or return the thrown error.
-# Parse a value of a response or an event.
+# Parse a value of a response or an event (usually a Dict from JSON).
 parseval(T::Type, data) = T(data)
 parseval(::Type{Vector{T}}, data) where T = map(x -> parseval(T, x), data)
 parseval(::Type{Permissions}, data) = permissions(data)
@@ -504,7 +504,8 @@ function parseval(::Type{Dict{Snowflake, Int}}, data::AbstractDict)
     return Dict{Snowflake, Int}(snowflake(string(k)) => v for (k, v) in data)
 end
 
-function Base.tryparse(c::Client, T::Type, data)
+# Parse a value, or return the thrown error (which is logged).
+function tryparseval(c::Client, T::Type, data)
     return try
         parseval(T, data), nothing
     catch e
@@ -514,17 +515,14 @@ function Base.tryparse(c::Client, T::Type, data)
     end
 end
 
-# Run some function with the cache enabled or disabled.
+# Run some function with the cache enabled or disabled. REST calls read the flag when they
+# are made, so the calls in `f` see the temporary value.
 function set_cache(f::Function, c::Client, use_cache::Bool)
     old = c.use_cache
     c.use_cache = use_cache
     try
         f()
     finally
-        # Usually the above function is going to be calling REST endpoints. The cache flag
-        # is checked asynchronously, so by the time it happens there's a good chance we've
-        # already returned and set the cache flag back to its original value.
-        sleep(Millisecond(1))
         c.use_cache = old
     end
 end

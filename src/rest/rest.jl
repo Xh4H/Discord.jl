@@ -65,7 +65,8 @@ function flatten_errors(d::AbstractDict, prefix::AbstractString="")
     return out
 end
 
-const SHOULD_SEND = Dict(:PATCH => true, :POST => true, :PUT => true)
+# Methods that send a body.
+const BODY_METHODS = (:PATCH, :POST, :PUT)
 
 # Lists of events fired by sending a request to each endpoint.
 const EVENTS_FIRED = Dict(
@@ -166,7 +167,7 @@ resps = fetch.(futures)
 ```
 Skipping error checks and returning the value directly:
 ```julia
-guild = fetchval(create_guild(c; name="foo"))
+guild = fetchval(get_guild(c, guild_id))
 ```
 """
 struct Response{T}
@@ -190,19 +191,13 @@ function Response{T}(c::Client, r::HTTP.Response; unwrap::Nullable{Symbol}=nothi
     end
     unwrap === nothing || (data = data[unwrap])
 
-    val, e = tryparse(c, T, data)
+    val, e = tryparseval(c, T, data)
     return Response{T}(val, e === nothing, r, e)
 end
 
 # HTTP request with no expected response body.
-function Response(
-    c::Client,
-    method::Symbol,
-    endpoint::AbstractString;
-    body="",
-    kwargs...
-)
-    return Response{Nothing}(c, method, endpoint; body=body, kwargs...)
+function Response(c::Client, method::Symbol, endpoint::AbstractString; kwargs...)
+    return Response{Nothing}(c, method, endpoint; kwargs...)
 end
 
 # HTTP request.
@@ -219,17 +214,19 @@ function Response{T}(
     f = Future()
     # Prepared now, so that errors such as a missing file are thrown to the caller.
     args = request_args(c, method, endpoint; headers=headers, body=body, kwargs...)
+    # Read now: the cache can be disabled for a block of calls (see disable_cache!).
+    use_cache = c.use_cache
 
     @async begin
         kws = (
             channel=cap("channels", endpoint),
             guild=cap("guilds", endpoint),
             message=cap("messages", endpoint),
-            user=cap("users", endpoint),
+            user=something(cap("users", endpoint), cap("members", endpoint), Some(nothing)),
         )
 
         # Retrieve the value from the cache, maybe.
-        if c.use_cache && method === :GET
+        if use_cache && method === :GET
             val = get(c.state, T; kws...)
             if val !== nothing
                 try
@@ -238,8 +235,8 @@ function Response{T}(
                         put!(f, Response{T}(val, true, nothing, nothing))
                         return
                     end
-                catch
-                    # TODO: Log this?
+                catch e
+                    @warn "Cache test threw an exception" logkws(c; exception=(e, catch_backtrace()))...
                 end
             end
         end
@@ -256,7 +253,7 @@ function Response{T}(
                 http_r.status == 429 && return http_r
                 r = Response{T}(c, http_r; unwrap=unwrap)
 
-                if r.ok && r.val !== nothing && should_put(c, method, endpoint)
+                if use_cache && r.ok && r.val !== nothing && should_put(c, method, endpoint)
                     # Cache the value, and also replace any missing data
                     # in the response with data from the cache.
                     r = @set r.val = put!(c.state, r.val; kws...)
@@ -295,6 +292,8 @@ function request_args(
     ), Dict(headers))
     kwargs = Dict{Symbol, Any}(kwargs)
     reason = pop!(kwargs, :reason, nothing)
+    # Requests that take no parameters send an empty JSON object.
+    method in BODY_METHODS && body === HTTP.nobody && (body = Dict{Symbol, Any}())
     if body isa AbstractDict || body isa NamedTuple
         body = lowerdates(Dict{Symbol, Any}(pairs(body)))
         reason = something(reason, pop!(body, :reason, nothing), Some(nothing))
@@ -309,7 +308,7 @@ function request_args(
     query = Dict(k => queryvalue(v) for (k, v) in kwargs if v !== nothing)
     isempty(query) || (url *= "?" * HTTP.escapeuri(query))
     args = Any[method, url, headers]
-    if get(SHOULD_SEND, method, false)
+    if method in BODY_METHODS
         push!(args, headers["Content-Type"] == "application/json" ? json(body) : body)
     end
     return args
@@ -415,8 +414,6 @@ end
 
 # Determine whether we should cache something for the request.
 function should_put(c::Client, method::Symbol, endpoint::AbstractString)
-    # TODO: Maybe we could use the type of the Response value to be more granular.
-    # e.g. if we got a Message, then only check handlers for types with a Message field.
     c.use_cache || return false
     isopen(c) || return true
     method === :GET && return true
@@ -426,6 +423,31 @@ function should_put(c::Client, method::Symbol, endpoint::AbstractString)
         Iterators.filter(t -> match(t[1], endpoint) !== nothing, EVENTS_FIRED[method]),
     )
     return !all(T -> hasdefault(c, T), Ts)
+end
+
+# Define a function for a REST endpoint, with its docstring:
+#
+#     @endpoint T METHOD name(args...) "/path/with/$args" [unwrap=:key]
+#
+# The function is `name(c::Client, args...; kwargs...)` and returns a `Future` of a
+# `Response{T}`. Arguments without a type are `Integer`s (IDs). Keywords are the JSON body for
+# POST, PUT and PATCH, and query parameters for GET and DELETE; `reason` is always the audit
+# log reason.
+macro endpoint(T, method, call, path, opts...)
+    name = call.args[1]
+    args = map(a -> a isa Symbol ? :($a::Integer) : a, call.args[2:end])
+    params = Any[Expr(:kw, o.args[1], o.args[2]) for o in opts]
+    if method in (:GET, :DELETE)
+        push!(params, Expr(:..., :kwargs))
+    else
+        push!(params, Expr(:kw, :body, :kwargs))
+    end
+    ex = quote
+        function $name(c::Client, $(args...); kwargs...)
+            return Response{$T}(c, $(QuoteNode(method)), $path; $(params...))
+        end
+    end
+    return esc(:(Core.@__doc__ $(ex.args[end])))
 end
 
 include(joinpath("endpoints", "endpoints.jl"))

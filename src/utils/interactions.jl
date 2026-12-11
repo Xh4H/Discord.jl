@@ -77,8 +77,29 @@ select_option(label::AbstractString, value::AbstractString; kwargs...) = SelectO
 A select menu of predefined options: [`SelectOption`](@ref)s or `label => value` pairs.
 The chosen values arrive in the interaction's `data.values`.
 """
-function string_select(custom_id::AbstractString, opts; kwargs...)
-    return Component(; type=COMP_STRING_SELECT, custom_id=custom_id, options=options_of(opts), kwargs...)
+string_select
+
+# Components with a custom ID and keywords, and components that also have options.
+for (f, type) in (
+    :user_select => COMP_USER_SELECT,
+    :role_select => COMP_ROLE_SELECT,
+    :mentionable_select => COMP_MENTIONABLE_SELECT,
+    :channel_select => COMP_CHANNEL_SELECT,
+    :file_upload => COMP_FILE_UPLOAD,
+    :checkbox => COMP_CHECKBOX,
+)
+    @eval function $f(custom_id::AbstractString; kwargs...)
+        return Component(; type=$type, custom_id=custom_id, kwargs...)
+    end
+end
+for (f, type) in (
+    :string_select => COMP_STRING_SELECT,
+    :radio_group => COMP_RADIO_GROUP,
+    :checkbox_group => COMP_CHECKBOX_GROUP,
+)
+    @eval function $f(custom_id::AbstractString, opts; kwargs...)
+        return Component(; type=$type, custom_id=custom_id, options=options_of(opts), kwargs...)
+    end
 end
 
 """
@@ -86,28 +107,28 @@ end
 
 A select menu of users. The chosen IDs arrive in `data.values`, the users in `data.resolved`.
 """
-user_select(custom_id::AbstractString; kwargs...) = Component(; type=COMP_USER_SELECT, custom_id=custom_id, kwargs...)
+user_select
 
 """
     role_select(custom_id::AbstractString; kwargs...) -> Component
 
 A select menu of roles. See [`user_select`](@ref).
 """
-role_select(custom_id::AbstractString; kwargs...) = Component(; type=COMP_ROLE_SELECT, custom_id=custom_id, kwargs...)
+role_select
 
 """
     mentionable_select(custom_id::AbstractString; kwargs...) -> Component
 
 A select menu of users and roles. See [`user_select`](@ref).
 """
-mentionable_select(custom_id::AbstractString; kwargs...) = Component(; type=COMP_MENTIONABLE_SELECT, custom_id=custom_id, kwargs...)
+mentionable_select
 
 """
     channel_select(custom_id::AbstractString; channel_types::Vector{ChannelType}, kwargs...) -> Component
 
 A select menu of channels, optionally only of some types. See [`user_select`](@ref).
 """
-channel_select(custom_id::AbstractString; kwargs...) = Component(; type=COMP_CHANNEL_SELECT, custom_id=custom_id, kwargs...)
+channel_select
 
 """
     text_input(custom_id::AbstractString; style::TextInputStyle=TIS_SHORT, min_length, max_length, required, value, placeholder) -> Component
@@ -188,32 +209,28 @@ container(cs::Component...; kwargs...) = Component(; type=COMP_CONTAINER, compon
 
 A file picker in a modal. Put it in a [`label`](@ref).
 """
-file_upload(custom_id::AbstractString; kwargs...) = Component(; type=COMP_FILE_UPLOAD, custom_id=custom_id, kwargs...)
+file_upload
 
 """
     radio_group(custom_id::AbstractString, options; required) -> Component
 
 A choice of one option in a modal. Put it in a [`label`](@ref).
 """
-function radio_group(custom_id::AbstractString, opts; kwargs...)
-    return Component(; type=COMP_RADIO_GROUP, custom_id=custom_id, options=options_of(opts), kwargs...)
-end
+radio_group
 
 """
     checkbox_group(custom_id::AbstractString, options; min_values, max_values, required) -> Component
 
 A choice of several options in a modal. Put it in a [`label`](@ref).
 """
-function checkbox_group(custom_id::AbstractString, opts; kwargs...)
-    return Component(; type=COMP_CHECKBOX_GROUP, custom_id=custom_id, options=options_of(opts), kwargs...)
-end
+checkbox_group
 
 """
     checkbox(custom_id::AbstractString; default::Bool=false) -> Component
 
 A yes/no checkbox in a modal. Put it in a [`label`](@ref).
 """
-checkbox(custom_id::AbstractString; kwargs...) = Component(; type=COMP_CHECKBOX, custom_id=custom_id, kwargs...)
+checkbox
 
 # ---------- Responding ----------
 
@@ -317,9 +334,12 @@ end
 """
     edit_response(c::Client, i::Interaction; kwargs...) -> Message
 
-Edit the response to an [`Interaction`](@ref), e.g. after [`defer`](@ref).
+Edit the response to an [`Interaction`](@ref), e.g. after [`defer`](@ref). The keywords are
+those of [`respond`](@ref), except `ephemeral`.
 """
-edit_response(c::Client, i::Interaction; kwargs...) = edit_original_interaction_response(c, i.token; kwargs...)
+function edit_response(c::Client, i::Interaction; kwargs...)
+    return edit_original_interaction_response(c, i.token; pairs(message_data(false, kwargs))...)
+end
 
 """
     delete_response(c::Client, i::Interaction)
@@ -346,15 +366,19 @@ Get the user who triggered an [`Interaction`](@ref).
 """
 invoker(i::Interaction) = ismissing(i.user) ? i.member.user : i.user
 
-# The options of the invoked subcommand (or of the command itself).
-function leaf_options(i::Interaction)
-    ismissing(i.data) && return InteractionDataOption[]
+# The invoked subcommand group and subcommand (if any), and the options given to it (or to the
+# command itself).
+function walk_options(i::Interaction)
+    path = String[]
+    ismissing(i.data) && return path, InteractionDataOption[]
     opts = coalesce(i.data.options, InteractionDataOption[])
     while length(opts) == 1 && opts[1].type in (OPT_SUB_COMMAND, OPT_SUB_COMMAND_GROUP)
+        push!(path, opts[1].name)
         opts = coalesce(opts[1].options, InteractionDataOption[])
     end
-    return opts
+    return path, opts
 end
+leaf_options(i::Interaction) = last(walk_options(i))
 
 """
     subcommand(i::Interaction) -> Vector{String}
@@ -362,16 +386,7 @@ end
 Get the invoked subcommand group and subcommand (if any) of a slash command: `["config",
 "set"]` for `/settings config set`, `[]` for a command without subcommands.
 """
-function subcommand(i::Interaction)
-    path = String[]
-    ismissing(i.data) && return path
-    opts = coalesce(i.data.options, InteractionDataOption[])
-    while length(opts) == 1 && opts[1].type in (OPT_SUB_COMMAND, OPT_SUB_COMMAND_GROUP)
-        push!(path, opts[1].name)
-        opts = coalesce(opts[1].options, InteractionDataOption[])
-    end
-    return path
-end
+subcommand(i::Interaction) = first(walk_options(i))
 
 """
     command_options(i::Interaction) -> Dict{String, OptionValue}
@@ -396,8 +411,9 @@ option(i::Interaction, name::AbstractString, default=nothing) = get(command_opti
 Get the option the user is typing, in an autocomplete [`Interaction`](@ref).
 """
 function focused_option(i::Interaction)
-    idx = findfirst(o -> coalesce(o.focused, false), leaf_options(i))
-    return idx === nothing ? nothing : leaf_options(i)[idx]
+    opts = leaf_options(i)
+    idx = findfirst(o -> coalesce(o.focused, false), opts)
+    return idx === nothing ? nothing : opts[idx]
 end
 
 """
@@ -431,14 +447,41 @@ end
 command_type(i::Interaction) = ismissing(i.data) ? nothing : coalesce(i.data.type, ACT_CHAT_INPUT)
 command_guild(i::Interaction) = ismissing(i.data) ? nothing : coalesce(i.data.guild_id, nothing)
 
-# Does an interaction invoke a command?
-function invokes(i::Interaction, name::AbstractString, type::ApplicationCommandType, guild)
-    return !ismissing(i.data) && coalesce(i.data.name, nothing) == name &&
-        command_type(i) === type && command_guild(i) == guild
+# The function that handles an interaction, if any. Components and modals are matched by
+# custom ID first, then by the first Regex (in the order they were added) that matches it.
+function route(r::InteractionRoutes, i::Interaction)
+    ismissing(i.data) && return nothing
+    if i.type === IT_APPLICATION_COMMAND || i.type === IT_APPLICATION_COMMAND_AUTOCOMPLETE
+        key = (command_type(i), coalesce(i.data.name, ""), command_guild(i))
+        fs = i.type === IT_APPLICATION_COMMAND ? r.commands : r.autocompletes
+        return get(fs, key, nothing)
+    elseif i.type === IT_MESSAGE_COMPONENT || i.type === IT_MODAL_SUBMIT
+        id = coalesce(i.data.custom_id, nothing)
+        id === nothing && return nothing
+        exact, patterns = if i.type === IT_MESSAGE_COMPONENT
+            r.components, r.component_patterns
+        else
+            r.modals, r.modal_patterns
+        end
+        f = get(exact, id, nothing)
+        f === nothing || return f
+        idx = findfirst(p -> occursin(first(p), id), patterns)
+        return idx === nothing ? nothing : last(patterns[idx])
+    end
+    return nothing
 end
 
-# Run a user's handler on an interaction, from an InteractionCreate handler.
-interaction_handler(f::Function) = (c::Client, e::InteractionCreate) -> f(c, e.interaction)
+# The one InteractionCreate handler that runs the handler of each interaction.
+const INTERACTIONS_TAG = :DJL_INTERACTIONS
+function handle_interaction(c::Client, e::InteractionCreate)
+    f = route(c.interactions, e.interaction)
+    f === nothing && return @debug "Unhandled interaction" logkws(c; type=e.interaction.type)...
+    return f(c, e.interaction)
+end
+function add_interaction_router!(c::Client)
+    haskey(get(c.handlers, InteractionCreate, Dict()), INTERACTIONS_TAG) && return
+    add_handler!(c, InteractionCreate, handle_interaction; tag=INTERACTIONS_TAG)
+end
 
 function add_application_command!(
     c::Client,
@@ -453,23 +496,17 @@ function add_application_command!(
     def = Dict{Symbol, Any}(:name => name, :type => type, definition...)
     get!(Dict{Tuple{String, ApplicationCommandType}, Any}, c.app_commands, guild)[(name, type)] = def
 
-    tag = Symbol("appcommand:", Int(type), ":", name, ":", something(guild, "global"))
-    add_handler!(
-        c, InteractionCreate, interaction_handler(handler);
-        tag=tag,
-        predicate=(c, e) -> e.interaction.type === IT_APPLICATION_COMMAND && invokes(e.interaction, name, type, guild),
-    )
-    if autocomplete !== nothing
-        complete = (c, i) -> begin
+    key = (type, String(name), guild)
+    c.interactions.commands[key] = handler
+    if autocomplete === nothing
+        delete!(c.interactions.autocompletes, key)
+    else
+        c.interactions.autocompletes[key] = function (c, i)
             choices = autocomplete(c, i)
             choices === nothing || Discord.autocomplete(c, i, choices)
         end
-        add_handler!(
-            c, InteractionCreate, interaction_handler(complete);
-            tag=Symbol("autocomplete:", Int(type), ":", name, ":", something(guild, "global")),
-            predicate=(c, e) -> e.interaction.type === IT_APPLICATION_COMMAND_AUTOCOMPLETE && invokes(e.interaction, name, type, guild),
-        )
     end
+    add_interaction_router!(c)
     return def
 end
 
@@ -543,16 +580,11 @@ function add_context_command!(handler::Function, c::Client, type::ApplicationCom
     return add_context_command!(c, type, name, handler; kwargs...)
 end
 
-matches_id(pattern::AbstractString, id) = id == pattern
-matches_id(pattern::Regex, id) = id isa AbstractString && occursin(pattern, id)
-
-function add_custom_id_handler!(c::Client, type::InteractionType, kind::String, custom_id, handler::Function)
-    add_handler!(
-        c, InteractionCreate, interaction_handler(handler);
-        tag=Symbol(kind, ":", custom_id),
-        predicate=(c, e) -> e.interaction.type === type && !ismissing(e.interaction.data) &&
-            matches_id(custom_id, coalesce(e.interaction.data.custom_id, nothing)),
-    )
+# Set the handler of a custom ID, or of the custom IDs that match a Regex.
+set_route!(exact::Dict, ::Vector, id::AbstractString, f::Function) = (exact[String(id)] = f)
+function set_route!(::Dict, patterns::Vector, re::Regex, f::Function)
+    idx = findfirst(p -> first(p) == re, patterns)
+    idx === nothing ? push!(patterns, re => f) : (patterns[idx] = re => f)
 end
 
 """
@@ -562,20 +594,28 @@ Handle the use of message components (buttons, select menus) with a `custom_id`,
 any `custom_id` that matches a `Regex`, with `handler(c::Client, i::Interaction)`. The
 handler must respond within 3 seconds, e.g. with [`update_message`](@ref),
 [`respond`](@ref) or [`defer_update`](@ref).
+
+One handler runs per interaction: the one of its exact `custom_id` if there is one, else the
+first added `Regex` that matches. Adding a handler for the same `custom_id` (or the same
+`Regex`) again replaces it.
 """
 function add_component_handler!(c::Client, custom_id::Union{AbstractString, Regex}, handler::Function)
-    return add_custom_id_handler!(c, IT_MESSAGE_COMPONENT, "component", custom_id, handler)
+    set_route!(c.interactions.components, c.interactions.component_patterns, custom_id, handler)
+    add_interaction_router!(c)
 end
 add_component_handler!(handler::Function, c::Client, custom_id) = add_component_handler!(c, custom_id, handler)
 
 """
     add_modal_handler!(c::Client, custom_id::Union{AbstractString, Regex}, handler::Function)
 
-Handle the submission of modals with a `custom_id` (see [`show_modal`](@ref)) with
-`handler(c::Client, i::Interaction)`. Read the submitted values with [`modal_values`](@ref).
+Handle the submission of modals with a `custom_id`, or with any `custom_id` that matches a
+`Regex` (see [`show_modal`](@ref)), with `handler(c::Client, i::Interaction)`. Read the
+submitted values with [`modal_values`](@ref). Handlers are chosen as with
+[`add_component_handler!`](@ref).
 """
 function add_modal_handler!(c::Client, custom_id::Union{AbstractString, Regex}, handler::Function)
-    return add_custom_id_handler!(c, IT_MODAL_SUBMIT, "modal", custom_id, handler)
+    set_route!(c.interactions.modals, c.interactions.modal_patterns, custom_id, handler)
+    add_interaction_router!(c)
 end
 add_modal_handler!(handler::Function, c::Client, custom_id) = add_modal_handler!(c, custom_id, handler)
 
@@ -597,5 +637,5 @@ function sync_commands!(c::Client)
         end
         guild => f
     end
-    return Dict{Nullable{Snowflake}, Any}(g => fetch(f) for (g, f) in futures)
+    return Dict{Nullable{Snowflake}, Response{Vector{ApplicationCommand}}}(g => fetch(f) for (g, f) in futures)
 end

@@ -67,7 +67,7 @@ end
         @test length(get(c.handlers, WebhooksUpdate, Dict())) == 1
         @test handler(first(values(c.handlers[WebhooksUpdate]))) == Handlers.b
 
-        # Adding a module handler with keywords propogates to all handlers.
+        # Adding a module handler with keywords propagates to all handlers.
         empty!(c.handlers)
         add_handler!(c, Handlers; tag=:h)
         @test all(hs -> all(p -> p.first === :h, hs), values(c.handlers))
@@ -97,7 +97,25 @@ end
     end
 
     @testset "Fallback functions" begin
-        # TODO
+        empty!(c.handlers)
+        ran = []
+        ev = Dict{Symbol, Any}(:op => 0, :t => "TEST", :d => Dict{Symbol, Any}(), :s => nothing)
+        # The fallback runs when the predicate fails, instead of the handler.
+        add_handler!(
+            c, UnknownEvent, (c, e) -> push!(ran, :handler);
+            predicate=(c, e) -> false, fallback=(c, e) -> push!(ran, :fallback),
+        )
+        dispatch(c, ev)
+        @test ran == [:fallback]
+        # A predicate that throws runs neither.
+        empty!(c.handlers)
+        add_handler!(
+            c, UnknownEvent, (c, e) -> push!(ran, :handler);
+            predicate=(c, e) -> error("boom"), fallback=(c, e) -> push!(ran, :fallback),
+        )
+        @test_logs (:warn, r"Predicate") match_mode=:any dispatch(c, ev)
+        @test ran == [:fallback]
+        empty!(c.handlers)
     end
 
     @testset "Expiries" begin
@@ -147,31 +165,6 @@ end
         empty!(c.handlers)
     end
 
-    # Wait until a handler is registered by a task, however long compilation takes.
-    function waithandler(c, T, tag; timeout=30)
-        t = time()
-        while !(haskey(c.handlers, T) && haskey(c.handlers[T], tag)) && time() - t < timeout
-            sleep(0.001)
-        end
-        return c.handlers[T][tag]
-    end
-
-    @testset "World age" begin
-        # Handlers defined after the dispatching task started must still be callable,
-        # e.g. a handler added in the REPL after open(c).
-        empty!(c.handlers)
-        events = Channel{Function}(1)
-        seen = Channel{Any}(1)
-        loop = @async for f in events
-            f()
-        end
-        sleep(0.05)
-        @eval newhandler(c, e) = put!($seen, e)
-        add_handler!(c, TestEvent, Base.invokelatest(() -> newhandler))
-        put!(events, () -> Discord.dispatch(c, Dict{Symbol, Any}(:op => 0, :t => "TEST", :d => nothing, :s => nothing)))
-        close(events)
-    end
-
     @testset "Waiting" begin
         empty!(c.handlers)
         # Waiting needs a connected client: pretend to be connected.
@@ -218,6 +211,52 @@ end
         c.conn.io = nothing
     end
 
+    @testset "Expired handlers are removed" begin
+        empty!(c.handlers)
+        n = Ref(0)
+        ev = Dict{Symbol, Any}(:op => 0, :t => "TEST", :d => Dict{Symbol, Any}(), :s => nothing)
+        add_handler!(c, UnknownEvent, (c, e) -> n[] += 1; tag=:once, count=1, priority=2)
+        # The count is the number of runs: events that fail the predicate don't count.
+        add_handler!(c, UnknownEvent, (c, e) -> n[] += 10; tag=:pred, count=1, priority=1, predicate=(c, e) -> n[] >= 1)
+        dispatch(c, ev)
+        @test n[] == 11
+        @test !haskey(c.handlers[UnknownEvent], :once)
+        @test !haskey(c.handlers[UnknownEvent], :pred)
+        dispatch(c, ev)
+        @test n[] == 11
+
+        # Timed out handlers are removed when their event comes.
+        add_handler!(c, UnknownEvent, (c, e) -> n[] += 1; tag=:timed, timeout=Millisecond(1))
+        sleep(0.01)
+        dispatch(c, ev)
+        @test n[] == 11
+        @test !haskey(c.handlers[UnknownEvent], :timed)
+
+        # Deleting a handler by tag only removes the handler that has the tag now.
+        h = Handler{UnknownEvent}(alwaystrue, (c, e) -> nothing, Discord.donothing, 0, 0, nothing, nothing, false)
+        add_handler!(c, UnknownEvent, (c, e) -> nothing; tag=:t)
+        Discord.retire!(c, :t, h)
+        @test haskey(c.handlers[UnknownEvent], :t)
+    end
+
+    @testset "Union types" begin
+        empty!(c.handlers)
+        u(results) = false
+        hu(c::Client, e::Union{ChannelCreate, ChannelDelete, ChannelUpdate}) = nothing
+        # Every keyword applies to every type of the union.
+        add_handler!(c, Union{ChannelCreate, ChannelDelete}, hu; tag=:u, until=u, count=3)
+        for T in (ChannelCreate, ChannelDelete)
+            @test Discord.stopcond(c.handlers[T][:u]) === u
+            @test c.handlers[T][:u].remaining == 3
+        end
+        # Unions of more than two types, from the handler's signature.
+        add_handler!(c, hu; tag=:v, until=u)
+        for T in (ChannelCreate, ChannelDelete, ChannelUpdate)
+            @test Discord.stopcond(c.handlers[T][:v]) === u
+        end
+        empty!(c.handlers)
+    end
+
     @testset "Handler collection" begin
         delete_handler!(c, Ready)
         add_handler!(c, Ready, f)
@@ -240,7 +279,7 @@ end
             collect(c.handlers[Ready]);
         ]
 
-        # The fallback handler should only match if there are non non-default handlers.
+        # The fallback handler should only match if there are non-default handlers.
         add_handler!(c, FallbackEvent, f)
         @test allhandlers(c, Ready) == [
             collect(c.handlers[AbstractEvent]);

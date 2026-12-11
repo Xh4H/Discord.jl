@@ -107,19 +107,13 @@ include("webhook.jl")
 include("resources.jl")
 
 #=
-Functions not covered here:
+Endpoints without a CRUD method, which have no object to create, retrieve, update or delete:
 - trigger_typing_indicator
-- group_dm_add_recipient
-- group_dm_remove_recipient
-- modify_guild_channel_positions
-- modify_current_user_nick
-- modify_guild_role_positions
-- get_guild_prune_count
-- begin_guild_prune
-- get_guild_vanity_url
-- get_guild_widget_image
-- leave_guild (combine with delete?)
-- execute_webhook
-- execute_slack_compatible_webhook
-- execute_github_compatible_webhook
+- group_dm_add_recipient, group_dm_remove_recipient
+- modify_guild_channel_positions, modify_guild_role_positions
+- get_guild_prune_count, begin_guild_prune
+- get_guild_vanity_url, get_guild_widget_image
+- leave_guild
+- execute_webhook, execute_slack_compatible_webhook, execute_github_compatible_webhook
+- interactions, application commands, threads, polls and most endpoints added for API v10
 =#

@@ -10,21 +10,25 @@ const CONN_PROPERTIES = Dict(
     "device"  => "Discord.jl",
 )
 
-const OPCODES = Dict(
-    0  => :DISPATCH,
-    1  => :HEARTBEAT,
-    2  => :IDENTIFY,
-    3  => :PRESENCE_UPDATE,
-    4  => :VOICE_STATE_UPDATE,
-    6  => :RESUME,
-    7  => :RECONNECT,
-    8  => :REQUEST_GUILD_MEMBERS,
-    9  => :INVALID_SESSION,
-    10 => :HELLO,
-    11 => :HEARTBEAT_ACK,
-    31 => :REQUEST_SOUNDBOARD_SOUNDS,
-    43 => :REQUEST_CHANNEL_INFO,
-)
+# Gateway opcodes. More details [here](https://discord.com/developers/docs/topics/opcodes-and-status-codes#gateway-gateway-opcodes).
+@enum Opcode begin
+    OP_DISPATCH = 0
+    OP_HEARTBEAT = 1
+    OP_IDENTIFY = 2
+    OP_PRESENCE_UPDATE = 3
+    OP_VOICE_STATE_UPDATE = 4
+    OP_RESUME = 6
+    OP_RECONNECT = 7
+    OP_REQUEST_GUILD_MEMBERS = 8
+    OP_INVALID_SESSION = 9
+    OP_HELLO = 10
+    OP_HEARTBEAT_ACK = 11
+    OP_REQUEST_SOUNDBOARD_SOUNDS = 31
+    OP_REQUEST_CHANNEL_INFO = 43
+end
+
+# A gateway payload to send.
+payload(op::Opcode, d) = Dict("op" => Int(op), "d" => d)
 
 # Gateway sends allowed per connection per minute. Discord allows 120; heartbeats and
 # the handshake skip the limiter, so leave some room for them.
@@ -51,6 +55,7 @@ function Base.open(c::Client; resume::Bool=false, delay::Period=Second(7))
     isopen(c) && throw(ArgumentError("Client is already connected"))
     c.ready = false
     c.conn.closing = false
+    reset(c.conn.closed)
     resume = resume && !isempty(c.state.session_id) && c.state.resume_gateway_url !== nothing
 
     # Shards must not identify at the same time.
@@ -66,8 +71,8 @@ function Base.open(c::Client; resume::Bool=false, delay::Period=Second(7))
     @debug "Receiving HELLO" logkws(c)...
     data, e = readjson(c.conn.io)
     e === nothing || throw(e)
-    op = get(OPCODES, data[:op], data[:op])
-    if op !== :HELLO
+    op = enumvalue(Opcode, data[:op])
+    if op !== OP_HELLO
         closeio(c.conn.io, 4000)
         error("Expected opcode HELLO, received $op")
     end
@@ -79,8 +84,7 @@ function Base.open(c::Client; resume::Bool=false, delay::Period=Second(7))
     end
     data = resume ? resume_payload(c) : identify_payload(c)
 
-    op = resume ? :RESUME : :IDENTIFY
-    @debug "Writing $op" logkws(c)...
+    @debug "Writing $(resume ? OP_RESUME : OP_IDENTIFY)" logkws(c)...
     writejson(c.conn.io, data)
 
     c.last_hb = c.last_ack = DateTime(0)
@@ -108,6 +112,7 @@ Disconnect the [`Client`](@ref) from the gateway. The session ends and the bot g
 """
 function Base.close(c::Client)
     c.conn.closing = true
+    notify(c.conn.closed)
     disconnect(c, 1000)
 end
 
@@ -131,9 +136,8 @@ Wait until a [`Client`](@ref) is closed, either with [`close`](@ref) or because 
 that it can't recover from. Reconnections happen transparently.
 """
 function Base.wait(c::Client)
-    while !c.conn.closing
-        sleep(1)
-    end
+    c.conn.closing || wait(c.conn.closed)
+    return
 end
 
 # Get the gateway URL, from the cache or from the API.
@@ -151,6 +155,13 @@ function gateway_url(c::Client)
         error("Getting the gateway URL failed: HTTP $(resp.status): $(String(resp.body))")
     end
     data = JSON.parse(String(resp.body))
+    shards = get(data, "shards", 1)
+    if c.shards < shards
+        @warn string(
+            "Discord recommends $shards shards for this bot, but it uses $(c.shards): ",
+            "see the `shard` keyword of Client",
+        ) logkws(c)... maxlog=1
+    end
     limit = get(data, "session_start_limit", Dict())
     if get(limit, "remaining", 1) == 0
         reset = Millisecond(get(limit, "reset_after", 0))
@@ -169,12 +180,12 @@ function identify_payload(c::Client)
         "presence" => c.presence,
     )
     c.shards > 1 && (d["shard"] = [c.shard, c.shards])
-    return Dict("op" => 2, "d" => d)
+    return payload(OP_IDENTIFY, d)
 end
 
 # The RESUME payload, which continues the previous session.
 function resume_payload(c::Client)
-    return Dict("op" => 6, "d" => Dict(
+    return payload(OP_RESUME, Dict(
         "token" => gateway_token(c),
         "session_id" => c.state.session_id,
         "seq" => c.hb_seq,
@@ -217,7 +228,7 @@ function request_guild_members(
     end
     user_ids === nothing || (d["user_ids"] = user_ids)
     nonce === nothing || (d["nonce"] = nonce)
-    return send_command(c, 8, d)
+    return send_command(c, OP_REQUEST_GUILD_MEMBERS, d)
 end
 
 """
@@ -228,7 +239,7 @@ Request the [`SoundboardSound`](@ref)s of [`Guild`](@ref)s. The gateway sends a
 More details [here](https://discord.com/developers/docs/events/gateway-events#request-soundboard-sounds).
 """
 function request_soundboard_sounds(c::Client, guilds::AbstractVector{<:Integer})
-    return send_command(c, 31, Dict("guild_ids" => string.(guilds)))
+    return send_command(c, OP_REQUEST_SOUNDBOARD_SOUNDS, Dict("guild_ids" => string.(guilds)))
 end
 
 """
@@ -247,7 +258,7 @@ function request_channel_info(
     guild::Integer;
     fields::AbstractVector{<:AbstractString}=["status", "voice_start_time"],
 )
-    return send_command(c, 43, Dict("guild_id" => string(guild), "fields" => fields))
+    return send_command(c, OP_REQUEST_CHANNEL_INFO, Dict("guild_id" => string(guild), "fields" => fields))
 end
 
 """
@@ -270,7 +281,7 @@ function update_voice_state(
     mute::Bool=false,
     deaf::Bool=false,
 )
-    return send_command(c, 4, Dict(
+    return send_command(c, OP_VOICE_STATE_UPDATE, Dict(
         "guild_id" => guild,
         "channel_id" => channel,
         "self_mute" => mute,
@@ -314,13 +325,13 @@ function update_presence(
     c.presence["since"] = since
     c.presence["afk"] = afk
 
-    return send_command(c, 3, c.presence)
+    return send_command(c, OP_PRESENCE_UPDATE, c.presence)
 end
 
 # Send a gateway command, within the gateway rate limit.
-function send_command(c::Client, op::Int, d)
+function send_command(c::Client, op::Opcode, d)
     wait_send_limit(c)
-    e, bt = trywritejson(c.conn.io, Dict("op" => op, "d" => d))
+    e, bt = trywritejson(c.conn.io, payload(op, d))
     show_gateway_error(c, e, bt)
     return e === nothing
 end
@@ -391,8 +402,8 @@ end
 # Handle one gateway payload. Control opcodes are handled in order, right away; events are
 # dispatched to handlers in the background.
 function handle_payload(c::Client, data::Dict)
-    op = get(OPCODES, data[:op], data[:op])
-    if op === :DISPATCH
+    op = enumvalue(Opcode, data[:op])
+    if op === OP_DISPATCH
         s = get(data, :s, nothing)
         s === nothing || (c.hb_seq = s)
         if data[:t] == "READY"
@@ -402,16 +413,16 @@ function handle_payload(c::Client, data::Dict)
             c.state.resume_gateway_url = d[:resume_gateway_url]
         end
         errormonitor(@async dispatch(c, data))
-    elseif op === :HEARTBEAT
+    elseif op === OP_HEARTBEAT
         heartbeat(c)
-    elseif op === :HEARTBEAT_ACK
+    elseif op === OP_HEARTBEAT_ACK
         c.last_ack = now()
-    elseif op === :RECONNECT
+    elseif op === OP_RECONNECT
         @debug "Received RECONNECT" logkws(c)...
         reconnect(c; resume=true)
-    elseif op === :INVALID_SESSION
+    elseif op === OP_INVALID_SESSION
         invalid_session(c, data)
-    elseif op === :HELLO
+    elseif op === OP_HELLO
         hello(c, data)
     else
         @warn "Unknown opcode" logkws(c; op=data[:op])...
@@ -421,7 +432,7 @@ end
 # Send a heartbeat.
 function heartbeat(c::Client)
     isopen(c) || return false
-    e, bt = trywritejson(c.conn.io, Dict("op" => 1, "d" => c.hb_seq))
+    e, bt = trywritejson(c.conn.io, payload(OP_HEARTBEAT, c.hb_seq))
     show_gateway_error(c, e, bt)
     ok = e === nothing
     ok && (c.last_hb = now())
@@ -539,7 +550,7 @@ function dispatch(c::Client, data::Dict)
     evt = if T === UnknownEvent
         UnknownEvent(data)
     else
-        val, e = tryparse(c, T, data[:d])
+        val, e = tryparseval(c, T, data[:d])
         if e === nothing
             val
         else
@@ -550,9 +561,11 @@ function dispatch(c::Client, data::Dict)
     end
 
     for (t, h) in sort(handlers; by=p -> priority(p.second), rev=true)
-        # TODO: There are race conditions here.
-        isexpired(h) && delete_handler!(c, eltype(h), t)
-        dec!(h)
+        # Earlier handlers may have taken a while: the handler can have expired since.
+        if isexpired(h)
+            retire!(c, t, h)
+            continue
+        end
 
         pred = try
             Base.invokelatest(predicate(h), c, evt)
@@ -563,6 +576,12 @@ function dispatch(c::Client, data::Dict)
         end
 
         if pred === true
+            # The predicate can yield (e.g. commands make REST calls): check again.
+            if isexpired(h)
+                retire!(c, t, h)
+                continue
+            end
+            dec!(h)  # The count is the number of times the handler runs.
             try
                 result = Base.invokelatest(handler(h), c, evt)
                 iscollecting(h) && push!(results(h), result)
@@ -570,6 +589,7 @@ function dispatch(c::Client, data::Dict)
                 kws = logkws(c; event=T, handler=t, exception=(e, catch_backtrace()))
                 @warn "Handler function threw an exception" kws...
             end
+            isexpired(h) && retire!(c, t, h)
         else
             reason = pred in instances(FallbackReason) ? pred : FB_PREDICATE
             try

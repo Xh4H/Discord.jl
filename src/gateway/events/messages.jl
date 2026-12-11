@@ -15,9 +15,7 @@ Sent when a [`Message`](@ref) is sent.
 struct MessageCreate <: AbstractEvent
     message::Message
 end
-@boilerplate MessageCreate :docs :mock
-MessageCreate(; kwargs...) = MessageCreate(Message(; kwargs...))
-MessageCreate(d::Dict{Symbol, Any}) = MessageCreate(; d...)
+@boilerplate MessageCreate :docs :mock :wrapper
 
 """
 Sent when a [`Message`](@ref) is updated.
@@ -25,9 +23,7 @@ Sent when a [`Message`](@ref) is updated.
 struct MessageUpdate <: AbstractEvent
     message::Message
 end
-@boilerplate MessageUpdate :docs :mock
-MessageUpdate(; kwargs...) = MessageUpdate(Message(; kwargs...))
-MessageUpdate(d::Dict{Symbol, Any}) = MessageUpdate(; d...)
+@boilerplate MessageUpdate :docs :mock :wrapper
 
 """
 Sent when a [`Message`](@ref) is deleted.

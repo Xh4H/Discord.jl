@@ -34,9 +34,8 @@ end
 Get the bot's global [`ApplicationCommand`](@ref)s.
 More details [here](https://discord.com/developers/docs/interactions/application-commands#get-global-application-commands).
 """
-function get_global_application_commands(c::Client; kwargs...)
-    return Response{Vector{ApplicationCommand}}(c, :GET, "/applications/$(application_id(c))/commands"; kwargs...)
-end
+@endpoint(Vector{ApplicationCommand}, GET, get_global_application_commands(),
+    "/applications/$(application_id(c))/commands")
 
 """
     create_global_application_command(c::Client; kwargs...) -> ApplicationCommand
@@ -53,18 +52,16 @@ More details [here](https://discord.com/developers/docs/interactions/application
 - `default_member_permissions`: [`Permission`](@ref)s needed to use the command by default.
 - `contexts::Vector{InteractionContextType}`, `nsfw::Bool`, localizations...
 """
-function create_global_application_command(c::Client; kwargs...)
-    return Response{ApplicationCommand}(c, :POST, "/applications/$(application_id(c))/commands"; body=kwargs)
-end
+@endpoint(ApplicationCommand, POST, create_global_application_command(),
+    "/applications/$(application_id(c))/commands")
 
 """
     get_global_application_command(c::Client, command::Integer) -> ApplicationCommand
 
 Get a global [`ApplicationCommand`](@ref).
 """
-function get_global_application_command(c::Client, command::Integer)
-    return Response{ApplicationCommand}(c, :GET, "/applications/$(application_id(c))/commands/$command")
-end
+@endpoint(ApplicationCommand, GET, get_global_application_command(command),
+    "/applications/$(application_id(c))/commands/$command")
 
 """
     edit_global_application_command(c::Client, command::Integer; kwargs...) -> ApplicationCommand
@@ -72,18 +69,16 @@ end
 Edit a global [`ApplicationCommand`](@ref).
 More details [here](https://discord.com/developers/docs/interactions/application-commands#edit-global-application-command).
 """
-function edit_global_application_command(c::Client, command::Integer; kwargs...)
-    return Response{ApplicationCommand}(c, :PATCH, "/applications/$(application_id(c))/commands/$command"; body=kwargs)
-end
+@endpoint(ApplicationCommand, PATCH, edit_global_application_command(command),
+    "/applications/$(application_id(c))/commands/$command")
 
 """
     delete_global_application_command(c::Client, command::Integer)
 
 Delete a global [`ApplicationCommand`](@ref).
 """
-function delete_global_application_command(c::Client, command::Integer)
-    return Response(c, :DELETE, "/applications/$(application_id(c))/commands/$command")
-end
+@endpoint(Nothing, DELETE, delete_global_application_command(command),
+    "/applications/$(application_id(c))/commands/$command")
 
 """
     bulk_overwrite_global_application_commands(c::Client, commands::Vector) -> Vector{ApplicationCommand}
@@ -103,9 +98,8 @@ end
 
 Get the bot's [`ApplicationCommand`](@ref)s specific to a [`Guild`](@ref).
 """
-function get_guild_application_commands(c::Client, guild::Integer; kwargs...)
-    return Response{Vector{ApplicationCommand}}(c, :GET, "/applications/$(application_id(c))/guilds/$guild/commands"; kwargs...)
-end
+@endpoint(Vector{ApplicationCommand}, GET, get_guild_application_commands(guild),
+    "/applications/$(application_id(c))/guilds/$guild/commands")
 
 """
     create_guild_application_command(c::Client, guild::Integer; kwargs...) -> ApplicationCommand
@@ -115,36 +109,32 @@ are available immediately, which makes them handy for testing. The keywords are 
 [`create_global_application_command`](@ref).
 More details [here](https://discord.com/developers/docs/interactions/application-commands#create-guild-application-command).
 """
-function create_guild_application_command(c::Client, guild::Integer; kwargs...)
-    return Response{ApplicationCommand}(c, :POST, "/applications/$(application_id(c))/guilds/$guild/commands"; body=kwargs)
-end
+@endpoint(ApplicationCommand, POST, create_guild_application_command(guild),
+    "/applications/$(application_id(c))/guilds/$guild/commands")
 
 """
     get_guild_application_command(c::Client, guild::Integer, command::Integer) -> ApplicationCommand
 
 Get an [`ApplicationCommand`](@ref) of a [`Guild`](@ref).
 """
-function get_guild_application_command(c::Client, guild::Integer, command::Integer)
-    return Response{ApplicationCommand}(c, :GET, "/applications/$(application_id(c))/guilds/$guild/commands/$command")
-end
+@endpoint(ApplicationCommand, GET, get_guild_application_command(guild, command),
+    "/applications/$(application_id(c))/guilds/$guild/commands/$command")
 
 """
     edit_guild_application_command(c::Client, guild::Integer, command::Integer; kwargs...) -> ApplicationCommand
 
 Edit an [`ApplicationCommand`](@ref) of a [`Guild`](@ref).
 """
-function edit_guild_application_command(c::Client, guild::Integer, command::Integer; kwargs...)
-    return Response{ApplicationCommand}(c, :PATCH, "/applications/$(application_id(c))/guilds/$guild/commands/$command"; body=kwargs)
-end
+@endpoint(ApplicationCommand, PATCH, edit_guild_application_command(guild, command),
+    "/applications/$(application_id(c))/guilds/$guild/commands/$command")
 
 """
     delete_guild_application_command(c::Client, guild::Integer, command::Integer)
 
 Delete an [`ApplicationCommand`](@ref) of a [`Guild`](@ref).
 """
-function delete_guild_application_command(c::Client, guild::Integer, command::Integer)
-    return Response(c, :DELETE, "/applications/$(application_id(c))/guilds/$guild/commands/$command")
-end
+@endpoint(Nothing, DELETE, delete_guild_application_command(guild, command),
+    "/applications/$(application_id(c))/guilds/$guild/commands/$command")
 
 """
     bulk_overwrite_guild_application_commands(c::Client, guild::Integer, commands::Vector) -> Vector{ApplicationCommand}
@@ -161,18 +151,20 @@ end
 
 Get the permissions of all the bot's [`ApplicationCommand`](@ref)s in a [`Guild`](@ref).
 """
-function get_guild_application_command_permissions(c::Client, guild::Integer)
-    return Response{Vector{GuildApplicationCommandPermissions}}(c, :GET, "/applications/$(application_id(c))/guilds/$guild/commands/permissions")
-end
+@endpoint(
+    Vector{GuildApplicationCommandPermissions}, GET, get_guild_application_command_permissions(guild),
+    "/applications/$(application_id(c))/guilds/$guild/commands/permissions",
+)
 
 """
     get_application_command_permissions(c::Client, guild::Integer, command::Integer) -> GuildApplicationCommandPermissions
 
 Get the permissions of an [`ApplicationCommand`](@ref) in a [`Guild`](@ref).
 """
-function get_application_command_permissions(c::Client, guild::Integer, command::Integer)
-    return Response{GuildApplicationCommandPermissions}(c, :GET, "/applications/$(application_id(c))/guilds/$guild/commands/$command/permissions")
-end
+@endpoint(
+    GuildApplicationCommandPermissions, GET, get_application_command_permissions(guild, command),
+    "/applications/$(application_id(c))/guilds/$guild/commands/$command/permissions",
+)
 
 """
     edit_application_command_permissions(

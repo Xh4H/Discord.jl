@@ -1,17 +1,14 @@
 create(c::Client, ::Type{Message}, ch::DiscordChannel; kwargs...) = create_message(c, ch.id; kwargs...)
 
 retrieve(c::Client, ::Type{Message}, ch::DiscordChannel, message::Integer) = get_channel_message(c, ch.id, message)
-retrieve(
-    c::Client,
-    ::Type{Message},
-    ch::DiscordChannel;
-    pinned::Bool=false,
-    kwargs...,
-) = if pinned
-        get_pinned_messages(c, ch.id)
+# With `pinned`, a page of pins (see get_channel_pins).
+function retrieve(c::Client, ::Type{Message}, ch::DiscordChannel; pinned::Bool=false, kwargs...)
+    return if pinned
+        get_channel_pins(c, ch.id; kwargs...)
     else
         get_channel_messages(c, ch.id; kwargs...)
     end
+end
 
 update(c::Client, m::Message; kwargs...) = edit_message(c, m.channel_id, m.id; kwargs...)
 

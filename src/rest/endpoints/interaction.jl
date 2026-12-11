@@ -55,9 +55,8 @@ end
 
 Get the response to an [`Interaction`](@ref).
 """
-function get_original_interaction_response(c::Client, token::AbstractString)
-    return Response{Message}(c, :GET, "/webhooks/$(application_id(c))/$token/messages/@original")
-end
+@endpoint(Message, GET, get_original_interaction_response(token::AbstractString),
+    "/webhooks/$(application_id(c))/$token/messages/@original")
 
 """
     edit_original_interaction_response(c::Client, token::AbstractString; kwargs...) -> Message
@@ -65,18 +64,16 @@ end
 Edit the response to an [`Interaction`](@ref), e.g. to fill in a deferred response.
 More details [here](https://discord.com/developers/docs/interactions/receiving-and-responding#edit-original-interaction-response).
 """
-function edit_original_interaction_response(c::Client, token::AbstractString; kwargs...)
-    return Response{Message}(c, :PATCH, "/webhooks/$(application_id(c))/$token/messages/@original"; body=kwargs)
-end
+@endpoint(Message, PATCH, edit_original_interaction_response(token::AbstractString),
+    "/webhooks/$(application_id(c))/$token/messages/@original")
 
 """
     delete_original_interaction_response(c::Client, token::AbstractString)
 
 Delete the response to an [`Interaction`](@ref).
 """
-function delete_original_interaction_response(c::Client, token::AbstractString)
-    return Response(c, :DELETE, "/webhooks/$(application_id(c))/$token/messages/@original")
-end
+@endpoint(Nothing, DELETE, delete_original_interaction_response(token::AbstractString),
+    "/webhooks/$(application_id(c))/$token/messages/@original")
 
 """
     create_followup_message(c::Client, token::AbstractString; kwargs...) -> Message
@@ -85,33 +82,29 @@ Send another message about an [`Interaction`](@ref), up to 15 minutes after it w
 The keywords are those of a message (`content`, `embeds`, `components`, `flags`...).
 More details [here](https://discord.com/developers/docs/interactions/receiving-and-responding#create-followup-message).
 """
-function create_followup_message(c::Client, token::AbstractString; kwargs...)
-    return Response{Message}(c, :POST, "/webhooks/$(application_id(c))/$token"; body=kwargs)
-end
+@endpoint(Message, POST, create_followup_message(token::AbstractString),
+    "/webhooks/$(application_id(c))/$token")
 
 """
     get_followup_message(c::Client, token::AbstractString, message::Integer) -> Message
 
 Get a followup message of an [`Interaction`](@ref).
 """
-function get_followup_message(c::Client, token::AbstractString, message::Integer)
-    return Response{Message}(c, :GET, "/webhooks/$(application_id(c))/$token/messages/$message")
-end
+@endpoint(Message, GET, get_followup_message(token::AbstractString, message),
+    "/webhooks/$(application_id(c))/$token/messages/$message")
 
 """
     edit_followup_message(c::Client, token::AbstractString, message::Integer; kwargs...) -> Message
 
 Edit a followup message of an [`Interaction`](@ref).
 """
-function edit_followup_message(c::Client, token::AbstractString, message::Integer; kwargs...)
-    return Response{Message}(c, :PATCH, "/webhooks/$(application_id(c))/$token/messages/$message"; body=kwargs)
-end
+@endpoint(Message, PATCH, edit_followup_message(token::AbstractString, message),
+    "/webhooks/$(application_id(c))/$token/messages/$message")
 
 """
     delete_followup_message(c::Client, token::AbstractString, message::Integer)
 
 Delete a followup message of an [`Interaction`](@ref).
 """
-function delete_followup_message(c::Client, token::AbstractString, message::Integer)
-    return Response(c, :DELETE, "/webhooks/$(application_id(c))/$token/messages/$message")
-end
+@endpoint(Nothing, DELETE, delete_followup_message(token::AbstractString, message),
+    "/webhooks/$(application_id(c))/$token/messages/$message")

@@ -43,16 +43,16 @@ mutable struct Limiter
     sent::Vector{Float64}      # Times of recent requests, for the global limit.
     glock::ReentrantLock       # Guards sent.
     queues::Dict{String, JobQueue}
-    sem::Base.Semaphore        # Guards queues.
+    lock::ReentrantLock        # Guards queues.
 
-    Limiter() = new(nothing, Float64[], ReentrantLock(), Dict(), Base.Semaphore(1))
+    Limiter() = new(nothing, Float64[], ReentrantLock(), Dict(), ReentrantLock())
 end
 
 # Schedule a job.
 function enqueue!(f::Function, l::Limiter, method::Symbol, endpoint::AbstractString)
     route = parse_endpoint(endpoint, method)
     # Put the job while holding the lock, so that the queue can't retire in between.
-    withsem(l.sem) do
+    lock(l.lock) do
         q = get!(() -> JobQueue(route, l), l.queues, route)
         put!(q.jobs, f)
     end
@@ -78,7 +78,7 @@ end
 # Remove a queue if it has no jobs, hasn't been used for a while and its bucket has reset.
 # Returns whether it was removed.
 function retire!(q::JobQueue, route::AbstractString, l::Limiter)
-    return withsem(l.sem) do
+    return lock(l.lock) do
         isready(q.jobs) && return false
         time() - q.last_used < QUEUE_IDLE[] && return false
         q.reset !== nothing && now(UTC) < q.reset && return false

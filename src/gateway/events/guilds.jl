@@ -20,9 +20,7 @@ Sent when a new [`Guild`](@ref) is created.
 struct GuildCreate <: AbstractEvent
     guild::Guild
 end
-@boilerplate GuildCreate :docs :mock
-GuildCreate(; kwargs...) = GuildCreate(Guild(; kwargs...))
-GuildCreate(d::Dict{Symbol, Any}) = GuildCreate(; d...)
+@boilerplate GuildCreate :docs :mock :wrapper
 
 """
 Sent when a [`Guild`](@ref) is updated.
@@ -30,9 +28,7 @@ Sent when a [`Guild`](@ref) is updated.
 struct GuildUpdate <: AbstractEvent
     guild::Guild
 end
-@boilerplate GuildUpdate :docs :mock
-GuildUpdate(; kwargs...) = GuildUpdate(Guild(; kwargs...))
-GuildUpdate(d::Dict{Symbol, Any}) = GuildUpdate(; d...)
+@boilerplate GuildUpdate :docs :mock :wrapper
 
 """
 Sent when a [`Guild`](@ref) is deleted.
@@ -40,9 +36,7 @@ Sent when a [`Guild`](@ref) is deleted.
 struct GuildDelete <: AbstractEvent
     guild::AbstractGuild  # Supposed to be an UnavailableGuild.
 end
-@boilerplate GuildDelete :docs :mock
-GuildDelete(; kwargs...) = GuildDelete(AbstractGuild(; kwargs...))
-GuildDelete(d::Dict{Symbol, Any}) = GuildDelete(; d...)
+@boilerplate GuildDelete :docs :mock :wrapper
 
 """
 Sent when a [`User`](@ref) is banned from a [`Guild`](@ref).

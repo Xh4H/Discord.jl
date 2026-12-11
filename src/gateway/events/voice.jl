@@ -13,9 +13,7 @@ Sent when a [`User`](@ref) updates their [`VoiceState`](@ref).
 struct VoiceStateUpdate <: AbstractEvent
     state::VoiceState
 end
-@boilerplate VoiceStateUpdate :docs :mock
-VoiceStateUpdate(; kwargs...) = VoiceStateUpdate(VoiceState(; kwargs...))
-VoiceStateUpdate(d::Dict{Symbol, Any}) = VoiceStateUpdate(; d...)
+@boilerplate VoiceStateUpdate :docs :mock :wrapper
 
 """
 Sent when a [`Guild`](@ref)'s voice server is updated.

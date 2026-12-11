@@ -8,9 +8,7 @@ types an option with autocomplete. Respond to the [`Interaction`](@ref) within 3
 struct InteractionCreate <: AbstractEvent
     interaction::Interaction
 end
-@boilerplate InteractionCreate :docs :mock
-InteractionCreate(; kwargs...) = InteractionCreate(Interaction(; kwargs...))
-InteractionCreate(d::Dict{Symbol, Any}) = InteractionCreate(; d...)
+@boilerplate InteractionCreate :docs :mock :wrapper
 
 """
 Sent when the permissions of an [`ApplicationCommand`](@ref) are updated.

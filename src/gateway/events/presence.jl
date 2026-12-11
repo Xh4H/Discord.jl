@@ -8,9 +8,7 @@ Sent when a [`User`](@ref)'s [`Presence`](@ref) is updated.
 struct PresenceUpdate <: AbstractEvent
     presence::Presence
 end
-@boilerplate PresenceUpdate :docs :mock
-PresenceUpdate(; kwargs...) = PresenceUpdate(Presence(; kwargs...))
-PresenceUpdate(d::Dict{Symbol, Any}) = PresenceUpdate(; d...)
+@boilerplate PresenceUpdate :docs :mock :wrapper
 
 """
 Sent when a [`User`](@ref) begins typing.
@@ -44,6 +42,4 @@ Sent when a [`User`](@ref)'s details are updated.
 struct UserUpdate <: AbstractEvent
     user::User
 end
-@boilerplate UserUpdate :docs :mock
-UserUpdate(; kwargs...) = UserUpdate(User(; kwargs...))
-UserUpdate(d::Dict{Symbol, Any}) = UserUpdate(; d...)
+@boilerplate UserUpdate :docs :mock :wrapper

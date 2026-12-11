@@ -25,9 +25,7 @@ Sent when a thread is updated.
 struct ThreadUpdate <: AbstractEvent
     channel::DiscordChannel
 end
-@boilerplate ThreadUpdate :docs :mock
-ThreadUpdate(; kwargs...) = ThreadUpdate(DiscordChannel(; kwargs...))
-ThreadUpdate(d::Dict{Symbol, Any}) = ThreadUpdate(; d...)
+@boilerplate ThreadUpdate :docs :mock :wrapper
 
 """
 Sent when a thread is deleted. Only the `id`, `guild_id`, `parent_id` and `type` of the
@@ -36,9 +34,7 @@ Sent when a thread is deleted. Only the `id`, `guild_id`, `parent_id` and `type`
 struct ThreadDelete <: AbstractEvent
     channel::DiscordChannel
 end
-@boilerplate ThreadDelete :docs :mock
-ThreadDelete(; kwargs...) = ThreadDelete(DiscordChannel(; kwargs...))
-ThreadDelete(d::Dict{Symbol, Any}) = ThreadDelete(; d...)
+@boilerplate ThreadDelete :docs :mock :wrapper
 
 """
 Sent when the [`Client`](@ref) gains access to channels, with their active threads.

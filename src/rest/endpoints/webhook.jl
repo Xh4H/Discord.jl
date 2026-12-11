@@ -17,35 +17,36 @@ export create_webhook,
 Create a [`Webhook`](@ref) in a [`DiscordChannel`](@ref).
 More details [here](https://discord.com/developers/docs/resources/webhook#create-webhook).
 """
-create_webhook(c::Client, channel::Integer; kwargs...) = Response{Webhook}(c, :POST, "/channels/$channel/webhooks"; body = kwargs)
+@endpoint Webhook POST create_webhook(channel) "/channels/$channel/webhooks"
 
 """
     get_channel_webhooks(c::Client, channel::Integer) -> Vector{Webhook}
 
 Get a list of [`Webhook`](@ref)s in a [`DiscordChannel`](@ref).
 """
-get_channel_webhooks(c::Client, channel::Integer) = Response{Vector{Webhook}}(c, :GET, "/channels/$channel/webhooks")
+@endpoint Vector{Webhook} GET get_channel_webhooks(channel) "/channels/$channel/webhooks"
 
 """
     get_guild_webhooks(c::Client, guild::Integer) -> Vector{Webhook}
 
 Get a list of [`Webhook`](@ref)s in a [`Guild`](@ref).
 """
-get_guild_webhooks(c::Client, guild::Integer) = Response{Vector{Webhook}}(c, :GET, "/guilds/$guild/webhooks")
+@endpoint Vector{Webhook} GET get_guild_webhooks(guild) "/guilds/$guild/webhooks"
 
 """
     get_webhook(c::Client, webhook::Integer) -> Webhook
 
 Get a [`Webhook`](@ref).
 """
-get_webhook(c::Client, webhook::Integer) = Response{Webhook}(c, :GET, "/webhooks/$webhook")
+@endpoint Webhook GET get_webhook(webhook) "/webhooks/$webhook"
 
 """
     get_webhook_with_token(c::Client, webhook::Integer, token::AbstractString) -> Webhook
 
 Get a [`Webhook`](@ref) with a token.
 """
-get_webhook_with_token(c::Client, webhook::Integer, token::AbstractString) = Response{Webhook}(c, :GET, "/webhooks/$webhook/$token")
+@endpoint(Webhook, GET, get_webhook_with_token(webhook, token::AbstractString),
+    "/webhooks/$webhook/$token")
 
 """
     modify_webhook(c::Client, webhook::Integer; kwargs...) -> Webhook
@@ -53,7 +54,7 @@ get_webhook_with_token(c::Client, webhook::Integer, token::AbstractString) = Res
 Modify a [`Webhook`](@ref).
 More details [here](https://discord.com/developers/docs/resources/webhook#modify-webhook).
 """
-modify_webhook(c::Client, webhook::Integer; kwargs...) = Response{Webhook}(c, :PATCH, "/webhooks/$webhook"; body = kwargs)
+@endpoint Webhook PATCH modify_webhook(webhook) "/webhooks/$webhook"
 
 """
     modify_webhook_with_token(
@@ -66,26 +67,23 @@ modify_webhook(c::Client, webhook::Integer; kwargs...) = Response{Webhook}(c, :P
 Modify a [`Webhook`](@ref) with a token.
 More details [here](https://discord.com/developers/docs/resources/webhook#modify-webhook).
 """
-modify_webhook_with_token(
-    c::Client,
-    webhook::Integer,
-    token::AbstractString;
-    kwargs...,
-) = Response{Webhook}(c, :PATCH, "/webhooks/$webhook/$token"; body = kwargs)
+@endpoint(Webhook, PATCH, modify_webhook_with_token(webhook, token::AbstractString),
+    "/webhooks/$webhook/$token")
 
 """
     delete_webhook(c::Client, webhook::Integer)
 
 Delete a [`Webhook`](@ref).
 """
-delete_webhook(c::Client, webhook::Integer; kwargs...) = Response(c, :DELETE, "/webhooks/$webhook"; kwargs...)
+@endpoint Nothing DELETE delete_webhook(webhook) "/webhooks/$webhook"
 
 """
     delete_webhook_with_token(c::Client, webhook::Integer, token::AbstractString)
 
 Delete a [`Webhook`](@ref) with a token.
 """
-delete_webhook_with_token(c::Client, webhook::Integer, token::AbstractString; kwargs...) = Response(c, :DELETE, "/webhooks/$webhook/$token"; kwargs...)
+@endpoint(Nothing, DELETE, delete_webhook_with_token(webhook, token::AbstractString),
+    "/webhooks/$webhook/$token")
 
 """
     execute_webhook(

@@ -11,45 +11,40 @@ export get_invite_target_users,
 
 Get the IDs of the users allowed to accept an [`Invite`](@ref).
 """
-function get_invite_target_users(c::Client, invite::AbstractString)
-    return Response{Vector{Snowflake}}(c, :GET, "/invites/$invite/target-users")
-end
+@endpoint(Vector{Snowflake}, GET, get_invite_target_users(invite::AbstractString),
+    "/invites/$invite/target-users")
 
 """
     add_invite_target_user(c::Client, invite::AbstractString, user::Integer)
 
 Allow a [`User`](@ref) to accept an [`Invite`](@ref).
 """
-function add_invite_target_user(c::Client, invite::AbstractString, user::Integer)
-    return Response(c, :PUT, "/invites/$invite/target-users/$user")
-end
+@endpoint(Nothing, PUT, add_invite_target_user(invite::AbstractString, user),
+    "/invites/$invite/target-users/$user")
 
 """
     remove_invite_target_user(c::Client, invite::AbstractString, user::Integer)
 
 Remove a [`User`](@ref) from the users allowed to accept an [`Invite`](@ref).
 """
-function remove_invite_target_user(c::Client, invite::AbstractString, user::Integer)
-    return Response(c, :DELETE, "/invites/$invite/target-users/$user")
-end
+@endpoint(Nothing, DELETE, remove_invite_target_user(invite::AbstractString, user),
+    "/invites/$invite/target-users/$user")
 
 """
     bulk_add_invite_target_users(c::Client, invite::AbstractString; kwargs...)
 
 Allow up to 1000 users (`user_ids`) to accept an [`Invite`](@ref).
 """
-function bulk_add_invite_target_users(c::Client, invite::AbstractString; kwargs...)
-    return Response(c, :POST, "/invites/$invite/target-users/bulk-add"; body=kwargs)
-end
+@endpoint(Nothing, POST, bulk_add_invite_target_users(invite::AbstractString),
+    "/invites/$invite/target-users/bulk-add")
 
 """
     bulk_delete_invite_target_users(c::Client, invite::AbstractString; kwargs...)
 
 Remove up to 1000 users (`user_ids`) from the users allowed to accept an [`Invite`](@ref).
 """
-function bulk_delete_invite_target_users(c::Client, invite::AbstractString; kwargs...)
-    return Response(c, :POST, "/invites/$invite/target-users/bulk-delete"; body=kwargs)
-end
+@endpoint(Nothing, POST, bulk_delete_invite_target_users(invite::AbstractString),
+    "/invites/$invite/target-users/bulk-delete")
 
 """
     get_invite_target_users_job_status(c::Client, invite::AbstractString) -> Dict{Symbol, Any}
@@ -57,9 +52,10 @@ end
 Get the status of the processing of the users of an [`Invite`](@ref), after
 [`update_invite_target_users`](@ref).
 """
-function get_invite_target_users_job_status(c::Client, invite::AbstractString)
-    return Response{Dict{Symbol, Any}}(c, :GET, "/invites/$invite/target-users/job-status")
-end
+@endpoint(
+    Dict{Symbol, Any}, GET, get_invite_target_users_job_status(invite::AbstractString),
+    "/invites/$invite/target-users/job-status",
+)
 
 """
     update_invite_target_users(c::Client, invite::AbstractString, users::AbstractVector{<:Integer})

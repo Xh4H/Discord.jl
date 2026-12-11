@@ -204,6 +204,23 @@
         d = merge(base, fixture("interaction_string_select"))
         dispatch(c, interaction_event(d))
         @test next_seen(; timeout=1) === nothing
+
+        # One handler runs per interaction: an exact custom ID wins over a Regex, and adding
+        # a handler again replaces it.
+        add_component_handler!(c, r"^click") do c, i
+            put!(seen, :other_regex)
+        end
+        add_component_handler!(c, "click_me", (c, i) -> put!(seen, :old))
+        add_component_handler!(c, "click_me", (c, i) -> put!(seen, :exact))
+        dispatch(c, interaction_event(merge(base, fixture("interaction_button"))))
+        @test next_seen() === :exact
+        @test next_seen(; timeout=0.5) === nothing
+        delete!(c.interactions.components, "click_me")
+        dispatch(c, interaction_event(merge(base, fixture("interaction_button"))))
+        @test next_seen() == (:button, "click_me")  # The first Regex added.
+        @test next_seen(; timeout=0.5) === nothing
+        # Every interaction goes through one handler.
+        @test collect(keys(c.handlers[InteractionCreate])) == [Discord.INTERACTIONS_TAG]
     end
 
     @testset "Rate limit queues" begin

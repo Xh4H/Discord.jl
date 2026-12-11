@@ -63,9 +63,7 @@ encode_emoji(e::Emoji) = isunicode(e) ? encode_emoji(e.name) : encode_emoji("$(e
 
 Get a [`DiscordChannel`](@ref).
 """
-function get_channel(c::Client, channel::Integer)
-    return Response{DiscordChannel}(c, :GET, "/channels/$channel")
-end
+@endpoint DiscordChannel GET get_channel(channel) "/channels/$channel"
 
 """
     modify_channel(c::Client, channel::Integer; kwargs...) -> DiscordChannel
@@ -73,18 +71,14 @@ end
 Modify a [`DiscordChannel`](@ref).
 More details [here](https://discord.com/developers/docs/resources/channel#modify-channel).
 """
-function modify_channel(c::Client, channel::Integer; kwargs...)
-    return Response{DiscordChannel}(c, :PATCH, "/channels/$channel"; body=kwargs)
-end
+@endpoint DiscordChannel PATCH modify_channel(channel) "/channels/$channel"
 
 """
     delete_channel(c::Client, channel::Integer; reason=nothing) -> DiscordChannel
 
 Delete a [`DiscordChannel`](@ref).
 """
-function delete_channel(c::Client, channel::Integer; kwargs...)
-    return Response{DiscordChannel}(c, :DELETE, "/channels/$channel"; kwargs...)
-end
+@endpoint DiscordChannel DELETE delete_channel(channel) "/channels/$channel"
 
 """
     get_channel_messages(c::Client, channel::Integer; kwargs...) -> Vector{Message}
@@ -92,18 +86,15 @@ end
 Get a list of [`Message`](@ref)s from a [`DiscordChannel`](@ref).
 More details [here](https://discord.com/developers/docs/resources/message#get-channel-messages).
 """
-function get_channel_messages(c::Client, channel::Integer; kwargs...)
-    return Response{Vector{Message}}(c, :GET, "/channels/$channel/messages"; kwargs...)
-end
+@endpoint Vector{Message} GET get_channel_messages(channel) "/channels/$channel/messages"
 
 """
     get_channel_message(c::Client, channel::Integer, message::Integer) -> Message
 
 Get a [`Message`](@ref) from a [`DiscordChannel`](@ref).
 """
-function get_channel_message(c::Client, channel::Integer, message::Integer)
-    return Response{Message}(c, :GET, "/channels/$channel/messages/$message")
-end
+@endpoint(Message, GET, get_channel_message(channel, message),
+    "/channels/$channel/messages/$message")
 
 """
     create_message(c::Client, channel::Integer; kwargs...) -> Message
@@ -122,39 +113,24 @@ a JSON body, e.g. [`edit_message`](@ref), [`execute_webhook`](@ref) and interact
 responses.
 More details [here](https://discord.com/developers/docs/resources/message#create-message).
 """
-function create_message(c::Client, channel::Integer; kwargs...)
-    return Response{Message}(c, :POST, "/channels/$channel/messages"; body=kwargs)
-end
+@endpoint Message POST create_message(channel) "/channels/$channel/messages"
 
 """
     create_reaction(c::Client, channel::Integer, message::Integer, emoji::EmojiLike)
 
-React to a [`Message`](@ref). If `emoji` is a custom [`Emoji`](@ref), it should be
-formatted "name:id".
+React to a [`Message`](@ref) with a Unicode emoji (e.g. `"🔥"` or `'🔥'`), or with a custom
+[`Emoji`](@ref): the object itself, or a string `"name:id"`.
 """
-function create_reaction(c::Client, channel::Integer, message::Integer, emoji::EmojiLike)
-    return Response(
-        c,
-        :PUT,
-        "/channels/$channel/messages/$message/reactions/$(encode_emoji(emoji))/@me",
-    )
-end
+@endpoint(Nothing, PUT, create_reaction(channel, message, emoji::EmojiLike),
+    "/channels/$channel/messages/$message/reactions/$(encode_emoji(emoji))/@me")
 
 """
     delete_own_reaction(c::Client, channel::Integer, message::Integer, emoji::EmojiLike)
 
 Delete the [`Client`](@ref) user's reaction to a [`Message`](@ref).
 """
-delete_own_reaction(
-    c::Client,
-    channel::Integer,
-    message::Integer,
-    emoji::EmojiLike,
-) = Response(
-        c,
-        :DELETE,
-        "/channels/$channel/messages/$message/reactions/$(encode_emoji(emoji))/@me",
-    )
+@endpoint(Nothing, DELETE, delete_own_reaction(channel, message, emoji::EmojiLike),
+    "/channels/$channel/messages/$message/reactions/$(encode_emoji(emoji))/@me")
 
 """
     delete_user_reaction(
@@ -167,17 +143,8 @@ delete_own_reaction(
 
 Delete a [`User`](@ref)'s reaction to a [`Message`](@ref).
 """
-delete_user_reaction(
-    c::Client,
-    channel::Integer,
-    message::Integer,
-    emoji::EmojiLike,
-    user::Integer,
-) = Response(
-        c,
-        :DELETE,
-        "/channels/$channel/messages/$message/reactions/$(encode_emoji(emoji))/$user",
-    )
+@endpoint(Nothing, DELETE, delete_user_reaction(channel, message, emoji::EmojiLike, user),
+    "/channels/$channel/messages/$message/reactions/$(encode_emoji(emoji))/$user")
 
 """
     get_reactions(
@@ -189,19 +156,16 @@ delete_user_reaction(
 
 Get the [`User`](@ref)s who reacted to a [`Message`](@ref) with an [`Emoji`](@ref).
 """
-get_reactions(c::Client, channel::Integer, message::Integer, emoji::EmojiLike; kwargs...) = Response{Vector{User}}(
-        c,
-        :GET,
-        "/channels/$channel/messages/$message/reactions/$(encode_emoji(emoji))";
-        kwargs...,
-    )
+@endpoint(Vector{User}, GET, get_reactions(channel, message, emoji::EmojiLike),
+    "/channels/$channel/messages/$message/reactions/$(encode_emoji(emoji))")
 
 """
     delete_all_reactions(c::Client, channel::Integer, message::Integer)
 
 Delete all reactions from a [`Message`](@ref).
 """
-delete_all_reactions(c::Client, channel::Integer, message::Integer; kwargs...) = Response(c, :DELETE, "/channels/$channel/messages/$message/reactions"; kwargs...)
+@endpoint(Nothing, DELETE, delete_all_reactions(channel, message),
+    "/channels/$channel/messages/$message/reactions")
 
 """
     edit_message(c::Client, channel::Integer, message::Integer; kwargs...) -> Message
@@ -209,14 +173,16 @@ delete_all_reactions(c::Client, channel::Integer, message::Integer; kwargs...) =
 Edit a [`Message`](@ref).
 More details [here](https://discord.com/developers/docs/resources/message#edit-message).
 """
-edit_message(c::Client, channel::Integer, message::Integer; kwargs...) = Response{Message}(c, :PATCH, "/channels/$channel/messages/$message"; body = kwargs)
+@endpoint(Message, PATCH, edit_message(channel, message),
+    "/channels/$channel/messages/$message")
 
 """
     delete_message(c::Client, channel::Integer, message::Integer)
 
 Delete a [`Message`](@ref).
 """
-delete_message(c::Client, channel::Integer, message::Integer; kwargs...) = Response(c, :DELETE, "/channels/$channel/messages/$message"; kwargs...)
+@endpoint(Nothing, DELETE, delete_message(channel, message),
+    "/channels/$channel/messages/$message")
 
 """
     bulk_delete_messages(c::Client, channel::Integer; kwargs...)
@@ -224,7 +190,8 @@ delete_message(c::Client, channel::Integer, message::Integer; kwargs...) = Respo
 Delete multiple [`Message`](@ref)s.
 More details [here](https://discord.com/developers/docs/resources/message#bulk-delete-messages).
 """
-bulk_delete_messages(c::Client, channel::Integer; kwargs...) = Response(c, :POST, "/channels/$channel/messages/bulk-delete"; body = kwargs)
+@endpoint(Nothing, POST, bulk_delete_messages(channel),
+    "/channels/$channel/messages/bulk-delete")
 
 """
     edit_channel_permissions(
@@ -237,19 +204,15 @@ bulk_delete_messages(c::Client, channel::Integer; kwargs...) = Response(c, :POST
 Edit permissions for a [`DiscordChannel`](@ref).
 More details [here](https://discord.com/developers/docs/resources/channel#edit-channel-permissions).
 """
-edit_channel_permissions(
-    c::Client,
-    channel::Integer,
-    overwrite::Integer;
-    kwargs...,
-) = Response(c, :PUT, "/channels/$channel/permissions/$overwrite"; body = kwargs)
+@endpoint(Nothing, PUT, edit_channel_permissions(channel, overwrite),
+    "/channels/$channel/permissions/$overwrite")
 
 """
     get_channel_invites(c::Client, channel::Integer) -> Vector{Invite}
 
 Get the [`Invite`](@ref)s for a [`DiscordChannel`](@ref).
 """
-get_channel_invites(c::Client, channel::Integer) = Response{Vector{Invite}}(c, :GET, "/channels/$channel/invites")
+@endpoint Vector{Invite} GET get_channel_invites(channel) "/channels/$channel/invites"
 
 """
     create_channel_invite(c::Client, channel::Integer; kwargs...) -> Invite
@@ -257,21 +220,22 @@ get_channel_invites(c::Client, channel::Integer) = Response{Vector{Invite}}(c, :
 Create an [`Invite`](@ref) to a [`DiscordChannel`](@ref).
 More details [here](https://discord.com/developers/docs/resources/channel#create-channel-invite).
 """
-create_channel_invite(c::Client, channel::Integer; kwargs...) = Response{Invite}(c, :POST, "/channels/$channel/invites"; body = kwargs)
+@endpoint Invite POST create_channel_invite(channel) "/channels/$channel/invites"
 
 """
     delete_channel_permission(c::Client, channel::Integer, overwrite::Integer)
 
 Delete an [`Overwrite`](@ref) from a [`DiscordChannel`](@ref).
 """
-delete_channel_permission(c::Client, channel::Integer, overwrite::Integer; kwargs...) = Response(c, :DELETE, "/channels/$channel/permissions/$overwrite"; kwargs...)
+@endpoint(Nothing, DELETE, delete_channel_permission(channel, overwrite),
+    "/channels/$channel/permissions/$overwrite")
 
 """
     trigger_typing_indicator(c::Client, channel::Integer)
 
 Trigger the typing indicator in a [`DiscordChannel`](@ref).
 """
-trigger_typing_indicator(c::Client, channel::Integer) = Response(c, :POST, "/channels/$channel/typing")
+@endpoint Nothing POST trigger_typing_indicator(channel) "/channels/$channel/typing"
 
 """
     get_pinned_messages(c::Client, channel::Integer) -> Vector{Message}
@@ -279,7 +243,7 @@ trigger_typing_indicator(c::Client, channel::Integer) = Response(c, :POST, "/cha
 Get the pinned [`Message`](@ref)s in a [`DiscordChannel`](@ref). Deprecated by Discord: use
 [`get_channel_pins`](@ref).
 """
-get_pinned_messages(c::Client, channel::Integer) = Response{Vector{Message}}(c, :GET, "/channels/$channel/pins")
+@endpoint Vector{Message} GET get_pinned_messages(channel) "/channels/$channel/pins"
 
 """
     add_pinned_channel_message(c::Client, channel::Integer, message::Integer)
@@ -287,7 +251,8 @@ get_pinned_messages(c::Client, channel::Integer) = Response{Vector{Message}}(c, 
 Pin a [`Message`](@ref) in a [`DiscordChannel`](@ref). Deprecated by Discord: use
 [`pin_message`](@ref).
 """
-add_pinned_channel_message(c::Client, channel::Integer, message::Integer; kwargs...) = Response(c, :PUT, "/channels/$channel/pins/$message"; kwargs...)
+@endpoint(Nothing, PUT, add_pinned_channel_message(channel, message),
+    "/channels/$channel/pins/$message")
 
 """
     delete_pinned_channel_message(c::Client, channel::Integer, message::Integer)
@@ -295,7 +260,8 @@ add_pinned_channel_message(c::Client, channel::Integer, message::Integer; kwargs
 Unpin a [`Message`](@ref) from a [`DiscordChannel`](@ref). Deprecated by Discord: use
 [`unpin_message`](@ref).
 """
-delete_pinned_channel_message(c::Client, channel::Integer, message::Integer; kwargs...) = Response(c, :DELETE, "/channels/$channel/pins/$message"; kwargs...)
+@endpoint(Nothing, DELETE, delete_pinned_channel_message(channel, message),
+    "/channels/$channel/pins/$message")
 
 """
     get_channel_pins(c::Client, channel::Integer; before=nothing, limit=nothing) -> PinnedMessages
@@ -304,46 +270,41 @@ Get a page of the pinned [`Message`](@ref)s of a [`DiscordChannel`](@ref), most 
 pinned first. For the next page, pass `before`, the `pinned_at` of the last pin.
 More details [here](https://discord.com/developers/docs/resources/message#get-channel-pins).
 """
-function get_channel_pins(c::Client, channel::Integer; kwargs...)
-    return Response{PinnedMessages}(c, :GET, "/channels/$channel/messages/pins"; kwargs...)
-end
+@endpoint PinnedMessages GET get_channel_pins(channel) "/channels/$channel/messages/pins"
 
 """
     pin_message(c::Client, channel::Integer, message::Integer; reason=nothing)
 
 Pin a [`Message`](@ref).
 """
-function pin_message(c::Client, channel::Integer, message::Integer; kwargs...)
-    return Response(c, :PUT, "/channels/$channel/messages/pins/$message"; kwargs...)
-end
+@endpoint(Nothing, PUT, pin_message(channel, message),
+    "/channels/$channel/messages/pins/$message")
 
 """
     unpin_message(c::Client, channel::Integer, message::Integer; reason=nothing)
 
 Unpin a [`Message`](@ref).
 """
-function unpin_message(c::Client, channel::Integer, message::Integer; kwargs...)
-    return Response(c, :DELETE, "/channels/$channel/messages/pins/$message"; kwargs...)
-end
+@endpoint(Nothing, DELETE, unpin_message(channel, message),
+    "/channels/$channel/messages/pins/$message")
 
 """
     crosspost_message(c::Client, channel::Integer, message::Integer) -> Message
 
 Publish a [`Message`](@ref) of an announcement channel to the channels following it.
 """
-function crosspost_message(c::Client, channel::Integer, message::Integer)
-    return Response{Message}(c, :POST, "/channels/$channel/messages/$message/crosspost")
-end
+@endpoint(Message, POST, crosspost_message(channel, message),
+    "/channels/$channel/messages/$message/crosspost")
 
 """
     delete_all_reactions_for_emoji(c::Client, channel::Integer, message::Integer, emoji)
 
 Delete all the reactions with one emoji from a [`Message`](@ref).
 """
-function delete_all_reactions_for_emoji(c::Client, channel::Integer, message::Integer, emoji::EmojiLike)
-    endpoint = "/channels/$channel/messages/$message/reactions/$(encode_emoji(emoji))"
-    return Response(c, :DELETE, endpoint)
-end
+@endpoint(
+    Nothing, DELETE, delete_all_reactions_for_emoji(channel, message, emoji::EmojiLike),
+    "/channels/$channel/messages/$message/reactions/$(encode_emoji(emoji))",
+)
 
 """
     follow_announcement_channel(
@@ -355,9 +316,8 @@ end
 
 Follow an announcement channel: its messages are posted in the channel `webhook_channel_id`.
 """
-function follow_announcement_channel(c::Client, channel::Integer; kwargs...)
-    return Response{FollowedChannel}(c, :POST, "/channels/$channel/followers"; body=kwargs)
-end
+@endpoint(FollowedChannel, POST, follow_announcement_channel(channel),
+    "/channels/$channel/followers")
 
 """
     group_dm_add_recipient(c::Client, channel::Integer, user::Integer; access_token, nick)
@@ -365,27 +325,23 @@ end
 Add a [`User`](@ref) to a group DM, with an OAuth2 access token of that user with the
 `gdm.join` scope.
 """
-function group_dm_add_recipient(c::Client, channel::Integer, user::Integer; kwargs...)
-    return Response(c, :PUT, "/channels/$channel/recipients/$user"; body=kwargs)
-end
+@endpoint(Nothing, PUT, group_dm_add_recipient(channel, user),
+    "/channels/$channel/recipients/$user")
 
 """
     group_dm_remove_recipient(c::Client, channel::Integer, user::Integer)
 
 Remove a [`User`](@ref) from a group DM.
 """
-function group_dm_remove_recipient(c::Client, channel::Integer, user::Integer)
-    return Response(c, :DELETE, "/channels/$channel/recipients/$user")
-end
+@endpoint(Nothing, DELETE, group_dm_remove_recipient(channel, user),
+    "/channels/$channel/recipients/$user")
 
 """
     set_voice_channel_status(c::Client, channel::Integer; status, reason=nothing)
 
 Set the status of a voice channel (`nothing` to clear it).
 """
-function set_voice_channel_status(c::Client, channel::Integer; kwargs...)
-    return Response(c, :PUT, "/channels/$channel/voice-status"; body=kwargs)
-end
+@endpoint Nothing PUT set_voice_channel_status(channel) "/channels/$channel/voice-status"
 
 """
     get_channel_member_permissions(
@@ -398,20 +354,16 @@ end
 Get the permissions of a [`Member`](@ref) in a [`DiscordChannel`](@ref), computed by
 Discord from their roles and the channel's overwrites. See also [`permissions_in`](@ref).
 """
-function get_channel_member_permissions(c::Client, channel::Integer, user::Integer; kwargs...)
-    endpoint = "/channels/$channel/permissions/member/$user"
-    return Response{Permissions}(c, :GET, endpoint; unwrap=:permissions, kwargs...)
-end
+@endpoint(Permissions, GET, get_channel_member_permissions(channel, user),
+    "/channels/$channel/permissions/member/$user", unwrap=:permissions)
 
 """
     get_channel_role_permissions(c::Client, channel::Integer, role::Integer) -> Permissions
 
 Get the permissions of a [`Role`](@ref) in a [`DiscordChannel`](@ref).
 """
-function get_channel_role_permissions(c::Client, channel::Integer, role::Integer)
-    endpoint = "/channels/$channel/permissions/role/$role"
-    return Response{Permissions}(c, :GET, endpoint; unwrap=:permissions)
-end
+@endpoint(Permissions, GET, get_channel_role_permissions(channel, role),
+    "/channels/$channel/permissions/role/$role", unwrap=:permissions)
 
 """
     start_thread_from_message(
@@ -425,10 +377,8 @@ end
 Start a thread from a [`Message`](@ref).
 More details [here](https://discord.com/developers/docs/resources/channel#start-thread-from-message).
 """
-function start_thread_from_message(c::Client, channel::Integer, message::Integer; kwargs...)
-    endpoint = "/channels/$channel/messages/$message/threads"
-    return Response{DiscordChannel}(c, :POST, endpoint; body=kwargs)
-end
+@endpoint(DiscordChannel, POST, start_thread_from_message(channel, message),
+    "/channels/$channel/messages/$message/threads")
 
 """
     start_thread_without_message(
@@ -442,9 +392,8 @@ end
 Start a thread that isn't attached to a [`Message`](@ref).
 More details [here](https://discord.com/developers/docs/resources/channel#start-thread-without-message).
 """
-function start_thread_without_message(c::Client, channel::Integer; kwargs...)
-    return Response{DiscordChannel}(c, :POST, "/channels/$channel/threads"; body=kwargs)
-end
+@endpoint(DiscordChannel, POST, start_thread_without_message(channel),
+    "/channels/$channel/threads")
 
 """
     start_thread_in_forum_or_media_channel(
@@ -461,41 +410,38 @@ Create a post in a forum or media channel: a thread, with a first message given 
 [`create_message`](@ref).
 More details [here](https://discord.com/developers/docs/resources/channel#start-thread-in-forum-or-media-channel).
 """
-function start_thread_in_forum_or_media_channel(c::Client, channel::Integer; kwargs...)
-    return Response{DiscordChannel}(c, :POST, "/channels/$channel/threads"; body=kwargs)
-end
+@endpoint(DiscordChannel, POST, start_thread_in_forum_or_media_channel(channel),
+    "/channels/$channel/threads")
 
 """
     join_thread(c::Client, channel::Integer)
 
 Add the [`Client`](@ref) to a thread.
 """
-join_thread(c::Client, channel::Integer; kwargs...) = Response(c, :PUT, "/channels/$channel/thread-members/@me"; kwargs...)
+@endpoint Nothing PUT join_thread(channel) "/channels/$channel/thread-members/@me"
 
 """
     add_thread_member(c::Client, channel::Integer, user::Integer)
 
 Add a [`User`](@ref) to a thread.
 """
-function add_thread_member(c::Client, channel::Integer, user::Integer)
-    return Response(c, :PUT, "/channels/$channel/thread-members/$user")
-end
+@endpoint(Nothing, PUT, add_thread_member(channel, user),
+    "/channels/$channel/thread-members/$user")
 
 """
     leave_thread(c::Client, channel::Integer)
 
 Remove the [`Client`](@ref) from a thread.
 """
-leave_thread(c::Client, channel::Integer; kwargs...) = Response(c, :DELETE, "/channels/$channel/thread-members/@me"; kwargs...)
+@endpoint Nothing DELETE leave_thread(channel) "/channels/$channel/thread-members/@me"
 
 """
     remove_thread_member(c::Client, channel::Integer, user::Integer)
 
 Remove a [`User`](@ref) from a thread.
 """
-function remove_thread_member(c::Client, channel::Integer, user::Integer)
-    return Response(c, :DELETE, "/channels/$channel/thread-members/$user")
-end
+@endpoint(Nothing, DELETE, remove_thread_member(channel, user),
+    "/channels/$channel/thread-members/$user")
 
 """
     get_thread_member(
@@ -507,10 +453,8 @@ end
 
 Get a [`ThreadMember`](@ref), with their guild [`Member`](@ref) if `with_member` is set.
 """
-function get_thread_member(c::Client, channel::Integer, user::Integer; kwargs...)
-    endpoint = "/channels/$channel/thread-members/$user"
-    return Response{ThreadMember}(c, :GET, endpoint; kwargs...)
-end
+@endpoint(ThreadMember, GET, get_thread_member(channel, user),
+    "/channels/$channel/thread-members/$user")
 
 """
     list_thread_members(c::Client, channel::Integer; kwargs...) -> Vector{ThreadMember}
@@ -518,10 +462,8 @@ end
 List the [`ThreadMember`](@ref)s of a thread. Needs `INTENT_GUILD_MEMBERS`. With
 `with_member=true`, results are paginated with `after` and `limit`.
 """
-function list_thread_members(c::Client, channel::Integer; kwargs...)
-    endpoint = "/channels/$channel/thread-members"
-    return Response{Vector{ThreadMember}}(c, :GET, endpoint; kwargs...)
-end
+@endpoint(Vector{ThreadMember}, GET, list_thread_members(channel),
+    "/channels/$channel/thread-members")
 
 """
     list_public_archived_threads(c::Client, channel::Integer; before, limit) -> ThreadList
@@ -529,20 +471,16 @@ end
 List the public archived threads of a channel, most recently archived first. `before` is a
 `DateTime`, or an ISO 8601 timestamp.
 """
-function list_public_archived_threads(c::Client, channel::Integer; kwargs...)
-    endpoint = "/channels/$channel/threads/archived/public"
-    return Response{ThreadList}(c, :GET, endpoint; kwargs...)
-end
+@endpoint(ThreadList, GET, list_public_archived_threads(channel),
+    "/channels/$channel/threads/archived/public")
 
 """
     list_private_archived_threads(c::Client, channel::Integer; before, limit) -> ThreadList
 
 List the private archived threads of a channel. Needs the `MANAGE_THREADS` permission.
 """
-function list_private_archived_threads(c::Client, channel::Integer; kwargs...)
-    endpoint = "/channels/$channel/threads/archived/private"
-    return Response{ThreadList}(c, :GET, endpoint; kwargs...)
-end
+@endpoint(ThreadList, GET, list_private_archived_threads(channel),
+    "/channels/$channel/threads/archived/private")
 
 """
     list_joined_private_archived_threads(c::Client, channel::Integer; before, limit) -> ThreadList
@@ -550,10 +488,8 @@ end
 List the private archived threads of a channel that the [`Client`](@ref) has joined.
 `before` is a thread ID.
 """
-function list_joined_private_archived_threads(c::Client, channel::Integer; kwargs...)
-    endpoint = "/channels/$channel/users/@me/threads/archived/private"
-    return Response{ThreadList}(c, :GET, endpoint; kwargs...)
-end
+@endpoint(ThreadList, GET, list_joined_private_archived_threads(channel),
+    "/channels/$channel/users/@me/threads/archived/private")
 
 """
     get_answer_voters(
@@ -567,16 +503,12 @@ end
 
 Get the [`User`](@ref)s who voted for an answer of a [`Poll`](@ref).
 """
-function get_answer_voters(c::Client, channel::Integer, message::Integer, answer::Integer; kwargs...)
-    endpoint = "/channels/$channel/polls/$message/answers/$answer"
-    return Response{Vector{User}}(c, :GET, endpoint; unwrap=:users, kwargs...)
-end
+@endpoint(Vector{User}, GET, get_answer_voters(channel, message, answer),
+    "/channels/$channel/polls/$message/answers/$answer", unwrap=:users)
 
 """
     end_poll(c::Client, channel::Integer, message::Integer) -> Message
 
 End a [`Poll`](@ref) sent by the [`Client`](@ref) now.
 """
-function end_poll(c::Client, channel::Integer, message::Integer)
-    return Response{Message}(c, :POST, "/channels/$channel/polls/$message/expire")
-end
+@endpoint Message POST end_poll(channel, message) "/channels/$channel/polls/$message/expire"
