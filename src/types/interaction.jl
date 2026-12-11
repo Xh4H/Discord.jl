@@ -6,19 +6,6 @@ export Interaction,
     ResolvedData
 
 """
-An [`Interaction`](@ref)'s type.
-More details [here](https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-object-interaction-type).
-"""
-@enum InteractionType begin
-    IT_PING=1
-    IT_APPLICATION_COMMAND=2
-    IT_MESSAGE_COMPONENT=3
-    IT_APPLICATION_COMMAND_AUTOCOMPLETE=4
-    IT_MODAL_SUBMIT=5
-end
-@boilerplate InteractionType :export :lower
-
-"""
 How to respond to an [`Interaction`](@ref).
 More details [here](https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-response-object-interaction-callback-type).
 """

@@ -177,10 +177,11 @@ function Base.print(io::IO, m::Member)
     end
 end
 function Base.print(io::IO, e::Emoji)
+    name = something(e.name, "")  # Deleted custom emojis have no name.
     s = if isunicode(e)
-        coalesce(e.require_colons, false) ? ":$(e.name):" : e.name
+        coalesce(e.require_colons, false) ? ":$name:" : name
     else
-        coalesce(e.animated, false) ? "<a:$(e.name):$(e.id)>" : "<:$(e.name):$(e.id)>"
+        coalesce(e.animated, false) ? "<a:$name:$(e.id)>" : "<:$name:$(e.id)>"
     end
     print(io, s)
 end

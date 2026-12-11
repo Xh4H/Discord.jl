@@ -332,11 +332,11 @@ function Base.put!(s::State, e::Emoji; kwargs...)
         m = s.messages[message]
         isclient = !ismissing(s.user) && s.user.id == user
         if ismissing(m.reactions)
-            s.messages[message] = @set m.reactions = [Reaction(1, isclient, e)]
+            s.messages[message] = @set m.reactions = [Reaction(; count=1, me=isclient, emoji=e)]
         else
             idx = findfirst(r -> r.emoji.name == e.name, m.reactions)
             if idx === nothing
-                push!(m.reactions, Reaction(1, isclient, e))
+                push!(m.reactions, Reaction(; count=1, me=isclient, emoji=e))
             else
                 r = m.reactions[idx]
                 r = @set r.count += 1

@@ -77,6 +77,7 @@ c = Client("token")
     include("gateway.jl")
     include("fixtures.jl")
     include("interactions.jl")
+    include("models.jl")
     # Live tests only run with a bot token; see live.jl.
     haskey(ENV, "DISCORD_TOKEN") && include("live.jl")
 end

@@ -26,13 +26,26 @@ worker_id(s::Snowflake) = (s & 0x3e0000) >> 17
 process_id(s::Snowflake) = (s & 0x1f000) >> 12
 increment(s::Snowflake) = s & 0xfff
 
-# Discord sends both Unix and ISO timestamps.
-datetime(s::Int64) = unix2datetime(s / 1000)
-datetime(s::AbstractString) = DateTime(replace(s, "+" => ".000+")[1:23], ISODateTimeFormat)
+# Discord sends both Unix (milliseconds) and ISO 8601 timestamps. DateTimes are in UTC.
+const ISO_TIMESTAMP = r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:?\d\d)?$"
+datetime(s::Integer) = unix2datetime(s / 1000)
+function datetime(s::AbstractString)
+    m = match(ISO_TIMESTAMP, s)
+    m === nothing && throw(ArgumentError("Invalid timestamp: $s"))
+    base, frac, offset = m.captures
+    dt = DateTime(base, dateformat"yyyy-mm-ddTHH:MM:SS")
+    frac === nothing || (dt += Millisecond(parse(Int, rpad(first(frac, 3), 3, '0'))))
+    if offset !== nothing && offset != "Z"
+        sign = offset[1] == '-' ? -1 : 1
+        digits = replace(offset[2:end], ":" => "")
+        dt -= Minute(sign * (60 * parse(Int, digits[1:2]) + parse(Int, digits[3:4])))
+    end
+    return dt
+end
 datetime(d::DateTime) = d
 
 # Lower to something JSON-compatible.
-lowered(x::DateTime) = round(Int, datetime2unix(x))
+lowered(x::DateTime) = Dates.format(x, dateformat"yyyy-mm-ddTHH:MM:SS.sss") * "Z"
 lowered(x::Permissions) = string(x)
 lowered(x::Union{Integer, Bool}) = x
 lowered(x::Vector) = lowered.(x)
@@ -65,7 +78,7 @@ macro lower(T)
                 for f in fieldnames($T)
                     v = getfield(x, f)
                     if !ismissing(v)
-                        d[f] = lowered(v)
+                        d[jsonkey($T, f)] = lowered(v)
                     end
                 end
 
@@ -84,6 +97,9 @@ optionvalue(x::Bool) = x
 optionvalue(x::Integer) = Int64(x)
 optionvalue(x::AbstractFloat) = Float64(x)
 optionvalue(x::AbstractString) = String(x)
+
+# The JSON key of a field, when it differs from the field name (e.g. `end` is a keyword).
+jsonkey(::Type, f::Symbol) = f
 
 # Define Base.merge for a type.
 macro merge(T)
@@ -120,9 +136,14 @@ end
 function field(k::QuoteNode, ::Type{Dict{String, String}})
     return :(Dict{String, String}(string(l) => string(v) for (l, v) in kwargs[$k]))
 end
-# Enums come as integers from Discord, or as themselves from the user.
+# Enums come as integers from Discord, or as themselves from the user. Discord adds values
+# over time: an unknown value is kept as an unnamed instance (shown as `<invalid #N>`, and
+# `Int` gives it back) rather than making the whole object fail to parse.
 enumvalue(::Type{T}, x::T) where T <: Enum = x
-enumvalue(::Type{T}, x::Integer) where T <: Enum = T(Int(x))
+function enumvalue(::Type{T}, x::Integer) where T <: Enum
+    B = Base.Enums.basetype(T)
+    return haskey(Base.Enums.namemap(T), B(x)) ? T(x) : Core.bitcast(T, B(x))
+end
 enumvalue(::Type{T}, x) where T <: Enum = T(x)
 field(k::QuoteNode, ::Type{T}) where T <: Enum = :(enumvalue($T, kwargs[$k]))
 field(k::QuoteNode, ::Type{Vector{T}}) where T <: Enum = :(map(x -> enumvalue($T, x), kwargs[$k]))
@@ -139,7 +160,7 @@ end
 # Define constructors from keyword arguments and a Dict for a type.
 macro constructors(T)
     TT = eval(T)
-    args = map(f -> field(QuoteNode(f), fieldtype(TT, f)), fieldnames(TT))
+    args = map(f -> field(QuoteNode(jsonkey(TT, f)), fieldtype(TT, f)), fieldnames(TT))
 
     quote
         $(esc(T))(; kwargs...) = $(esc(T))($(args...))
@@ -207,12 +228,15 @@ mock(::Type{Dict{Snowflake, T}}; kwargs...) where T = Dict(mock(Snowflake) => mo
 mock(::Type{OptionValue}; kwargs...) = randstring()
 mock(::Type{T}; kwargs...) where T <: AbstractString = T(randstring())
 mock(::Type{T}; kwargs...) where T <: Integer = abs(rand(T))
+mock(::Type{T}; kwargs...) where T <: AbstractFloat = rand(T)
 mock(::Type{T}; kwargs...) where T <: Enum = instances(T)[rand(1:length(instances(T)))]
 mock(::Type{Vector{T}}; kwargs...) where T = map(i -> mock(T; kwargs...), 1:rand(1:10))
 mock(::Type{Set{T}}; kwargs...) where T = Set(map(i -> mock(T; kwargs...), 1:rand(1:10)))
 mock(::Type{Optional{T}}; kwargs...) where T = mock(T; kwargs...)
 mock(::Type{Nullable{T}}; kwargs...) where T = mock(T; kwargs...)
 mock(::Type{OptionalNullable{T}}; kwargs...) where T = mock(T; kwargs...)
+# Union{T, Missing} with T = Any is Any itself, so Any needs its own method.
+mock(::Type{Any}; kwargs...) = randstring()
 
 # Define a mock method for a type.
 macro mock(T)
@@ -257,29 +281,29 @@ end
 
 include("overwrite.jl")
 include("role.jl")
-include("guild_embed.jl")
-include("attachment.jl")
+include("guild_widget.jl")
 include("voice_region.jl")
 include("activity.jl")
 include("embed.jl")
 include("user.jl")
+include("attachment.jl")
 include("ban.jl")
 include("integration.jl")
 include("connection.jl")
 include("emoji.jl")
+include("sticker.jl")
 include("reaction.jl")
 include("presence.jl")
+include("member.jl")
+include("thread_metadata.jl")
+include("thread_member.jl")
 include("channel.jl")
 include("component.jl")
 include("application_command.jl")
-include("webhook.jl")
-include("invite_metadata.jl")
-include("member.jl")
 include("voice_state.jl")
 include("message.jl")
 include("interaction.jl")
 include("guild.jl")
+include("webhook.jl")
 include("invite.jl")
 include("audit_log.jl")
-include("thread_member.jl")
-include("thread_metadata.jl")

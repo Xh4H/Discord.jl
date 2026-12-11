@@ -31,8 +31,8 @@ export create_guild,
     modify_guild_integration,
     delete_guild_integration,
     sync_guild_integration,
-    get_guild_embed,
-    modify_guild_embed,
+    get_guild_widget_settings,
+    modify_guild_widget,
     get_vanity_url,
     get_guild_widget_image
 
@@ -290,19 +290,19 @@ Sync an [`Integration`](@ref) in a [`Guild`](@ref).
 sync_guild_integration(c::Client, guild::Integer, integration::Integer) = Response(c, :POST, "/guilds/$guild/integrations/$integration/sync")
 
 """
-    get_guild_embed(c::Client, guild::Integer) -> GuildEmbed
+    get_guild_widget_settings(c::Client, guild::Integer) -> GuildWidgetSettings
 
-Get a [`Guild`](@ref)'s [`GuildEmbed`](@ref).
+Get a [`Guild`](@ref)'s [`GuildWidgetSettings`](@ref).
 """
-get_guild_embed(c::Client, guild::Integer) = Response{GuildEmbed}(c, :GET, "/guilds/$guild/embed")
+get_guild_widget_settings(c::Client, guild::Integer) = Response{GuildWidgetSettings}(c, :GET, "/guilds/$guild/widget")
 
 """
-    modify_guild_embed(c::Client, guild::Integer; kwargs...) -> GuildEmbed
+    modify_guild_widget(c::Client, guild::Integer; kwargs...) -> GuildWidgetSettings
 
-Modify a [`Guild`](@ref)'s [`GuildEmbed`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/guild#modify-guild-embed).
+Modify a [`Guild`](@ref)'s [`GuildWidgetSettings`](@ref).
+More details [here](https://discord.com/developers/docs/resources/guild#modify-guild-widget).
 """
-modify_guild_embed(c::Client, guild::Integer; kwargs...) = Response{GuildEmbed}(c, :PATCH, "/guilds/$guild/embed"; body = kwargs)
+modify_guild_widget(c::Client, guild::Integer; kwargs...) = Response{GuildWidgetSettings}(c, :PATCH, "/guilds/$guild/widget"; body = kwargs)
 
 """
     get_vanity_url(c::Client, guild::Integer) -> Invite

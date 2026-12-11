@@ -8,6 +8,7 @@ CurrentModule = Discord
 
 ```@docs
 Response
+DiscordError
 fetchval
 ```
 
@@ -37,7 +38,7 @@ The full list of types available to be manipulated is:
 * [`Ban`](@ref)
 * [`DiscordChannel`](@ref)
 * [`Emoji`](@ref)
-* [`GuildEmbed`](@ref)
+* [`GuildWidgetSettings`](@ref)
 * [`Guild`](@ref)
 * [`Integration`](@ref)
 * [`Invite`](@ref)
@@ -135,8 +136,8 @@ create_guild_integration
 modify_guild_integration
 delete_guild_integration
 sync_guild_integration
-get_guild_embed
-modify_guild_embed
+get_guild_widget_settings
+modify_guild_widget
 get_vanity_url
 get_guild_widget_image
 ```

@@ -28,6 +28,7 @@ struct ClientStatus
     desktop::Optional{String}
     mobile::Optional{String}
     web::Optional{String}
+    vr::Optional{String}
 end
 @boilerplate ClientStatus :constructors :docs :lower :merge :mock
 

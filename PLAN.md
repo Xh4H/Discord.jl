@@ -56,9 +56,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   the live suite (it captures nothing to disk; use a scratch script for raw payloads).
 - Any user-supplied function called from a long-lived task needs `Base.invokelatest`
   (Phase 4: interaction handlers are built on `add_handler!`, so they already get it).
-- An enum value Discord adds later (a new message type, channel type...) makes the whole
-  object fail to parse, and the event arrives as `UnknownEvent`. Phase 2: decide on a
-  tolerant fallback for enum fields (e.g. keep the raw integer).
+- Unknown enum values (added by Discord later) are kept as unnamed enum instances:
+  `Int(x)` gives the value back and it round-trips, but it prints as `<invalid #N>`.
+- Some nested objects are still `Dict{Symbol, Any}`: forwarded message snapshots, scheduled
+  events, stage instances, soundboard sounds, auto-moderation rules, applications,
+  collectibles. Model them when their endpoints/events are added (Phases 3 and 5).
 
 ## Status after Phase 1 (2026-12-11)
 
@@ -80,7 +82,14 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   user command), get, edit, bulk-delete; the 5 commands of `examples/interactions.jl` are
   accepted by Discord; an interaction response to a fake interaction gets Discord's
   `10062 Unknown interaction` (so the request itself is well-formed).
-- **Not yet verified live:** an actual interaction (needs a human to click). Run
+- **Not yet verified live:** an actual interaction (needs a human to click).
+
+## Status after Phase 2 (2026-12-11)
+
+- Suite: **538/538** offline on Julia 1.13.5 and 1.10.14; **566/566** with the live tests (real
+  READY, GUILD_CREATE and REST payloads parse with the new types).
+- 30 of the 32 relevant JSON examples of the resource docs parse; the 2 others are doc
+  artifacts (a member with `user: {}`, an invite metadata fragment). Run
   `DISCORD_TOKEN=... DISCORD_GUILD=<guild id> julia --project examples/interactions.jl` and
   try `/roll`, `/fruit` (autocomplete), `/poll` (buttons, select), `/feedback` (modal) and
   right-click a user > Apps > Avatar (deferred response).
@@ -118,6 +127,17 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   constructor takes one more argument). `Attachment.height`/`width` are nullable.
 - `Message` gained `application_id`, `flags`, `components`.
 - `Snowflake` is exported.
+- Phase 2 renames: `CT_GUILD_NEWS` → `CT_GUILD_ANNOUNCEMENT`, `CT_GUILD_NEWS_THREAD` →
+  `CT_ANNOUNCEMENT_THREAD`, `CT_GUILD_PUBLIC_THREAD` → `CT_PUBLIC_THREAD`,
+  `CT_GUILD_PRIVATE_THREAD` → `CT_PRIVATE_THREAD`; `CT_GUILD_STORE` and the unused types are
+  gone. `GuildEmbed`/`get_guild_embed`/`modify_guild_embed` → `GuildWidgetSettings`/
+  `get_guild_widget_settings`/`modify_guild_widget`. `InviteMetadata` merged into `Invite`.
+  `MessageApplication` gone (`Message.application` is a Dict). `Integration.expire_behaviour`
+  → `expire_behavior`. `VoiceRegion.vip` gone.
+- Many fields became optional or nullable to match the docs (e.g. `Integration`'s,
+  `Webhook.channel_id`, `AuditLogEntry.user_id`, `Emoji.name`, `Invite.channel`,
+  `Connection.revoked`/`integrations`), and positional constructors take the new fields.
+- Timestamps are sent as ISO 8601 strings (were Unix seconds).
 - Vectors of enums can be given as enum values (they could only be integers before).
 
 ---
@@ -220,18 +240,42 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 2: Refresh the data models
 
-- [ ] `User` (`global_name`, discriminator `"0"`, `avatar_decoration_data`, `banner`, flags)
-- [ ] `Member` (`avatar`, `communication_disabled_until`, `flags`, `pending`)
-- [ ] `Guild` (features, NSFW level, premium fields, `stickers`, threads, stage instances, …)
-- [ ] `DiscordChannel` + `ChannelType` (forum/media, threads, tags, `default_*` fields, flags)
-- [ ] `Message` (`message_reference`, `referenced_message`, `flags`, `components`,
-      `sticker_items`, `thread`, `interaction_metadata`, `poll`, `message_snapshots`, …)
+Method: a script compares every struct with the field tables of the docs (missing fields,
+optional `field?` and nullable `?type` markers), and every JSON example in the resource docs
+is parsed with its type. All differences left are deliberate (GUILD_CREATE-only fields on
+`Guild`, gateway-only fields on `Message`, invite metadata merged into `Invite`).
+
+- [x] `User` (`global_name`, `avatar_decoration_data`, `banner`, `accent_color`, flags,
+      `system`, `premium_type`, collectibles, primary guild); `AvatarDecorationData`
+- [x] `Member` (`avatar`, `banner`, `communication_disabled_until`, `flags`, `pending`,
+      decoration); `joined_at` nullable
+- [x] `Guild` (premium tier/count, NSFW level, stickers, welcome screen, locale, public
+      updates/rules/safety alerts channels, system channel flags, approximate counts, incidents;
+      GUILD_CREATE `threads`, stage instances, scheduled events, soundboard sounds);
+      `PremiumTier`, `WelcomeScreen`; dropped `embed_*`
+- [x] `DiscordChannel` + `ChannelType` (forum/media/directory, announcement threads renamed,
+      store and unused types dropped; thread metadata/member, tags, `default_*` fields, flags,
+      `rtc_region`, `app_permissions`...); `ForumTag`, `DefaultReaction`, `ThreadMember.member`
+- [x] `Message` (`message_reference`, `referenced_message`, `message_snapshots`,
+      `interaction_metadata`, `thread`, stickers, `poll`, `call`, `mention_channels`,
+      role subscriptions; string or integer `nonce`); `MessageApplication` replaced by a Dict
 - [x] `MessageType` enum (fill gaps, explicit values) — done in Phase 4
-- [ ] `Role` (`tags`, icon, `flags`), `Emoji`, `Embed`, `Attachment`, `Invite`, `Webhook`,
-      `Integration`, `AuditLog` (new action types), `VoiceState`, `Activity`, `Presence`
-- [ ] Remove dead types: `GuildEmbed` (→ widget), `MessageApplication`, store channels
-- [ ] Robust datetime parsing (microseconds, `Z`/offset); tolerant parsing of nullable fields
-- [ ] Parsing tests against JSON examples from the docs
+- [x] `Role` (`colors`, `tags`, icon, unicode emoji, `flags`), `Emoji` (`available`, nullable
+      name), `Embed` (+ media fields, flags), `Attachment` (title, description, content type,
+      voice message and clip fields...), `Reaction` (super reactions), `Invite` (type, inviter,
+      targets, expiry, metadata), `Webhook` (type, application, source guild/channel, url),
+      `VoiceState`, `Integration`, `Connection`, `Activity`, `ClientStatus`, `Sticker`
+- [x] Audit logs: all 75 action types (50 were missing), new options, nullable `user_id`,
+      new lists in `AuditLog`
+- [x] Remove dead types: `GuildEmbed` (→ `GuildWidgetSettings` + widget endpoints),
+      `MessageApplication`, `InviteMetadata` (merged into `Invite`), store channels
+- [x] Robust datetime parsing (any fraction, `Z`, offsets converted to UTC); timestamps sent
+      as ISO 8601; tolerant parsing of unknown enum values
+- [x] Parsing tests against JSON examples from the docs (`test/models.jl`, 7 more fixtures)
+- [x] Bugs fixed on the way: `ActivityTimestamps.stop` never read Discord's `end`; ISO
+      timestamps with `Z` crashed and offsets were ignored; DateTimes were sent as Unix seconds;
+      audit log options with a type didn't parse and lowered from the wrong fields; audit log
+      changes lowered `old_value` as the new value; some documented types weren't exported
 
 ## Phase 3: Missing gateway events
 
