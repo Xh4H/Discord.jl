@@ -7,6 +7,11 @@ to current Julia. This release has many breaking changes: the API it was written
 no longer exists, and neither do many of its endpoints, fields and events. It follows
 0.1.x: there was no 0.2 release.
 
+The package now has the UUID `e67e5439-1494-44b2-b9ab-d191a16377ec`, under which the name
+`Discord` is registered in the General registry. Versions 0.1.0 and 0.1.1 under that UUID
+are a separate package (christopher-dG/Discord.jl), which its author has handed over to this
+repository. Their code is kept under the tags `v0.1.0` and `v0.1.1`.
+
 ### Requirements
 
 - Julia 1.10 or newer.

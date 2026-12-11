@@ -5,3 +5,4 @@
 *.jl.*.cov
 *.jl.mem
 /docs/Manifest.toml
+/PLAN.md
