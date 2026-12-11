@@ -41,6 +41,7 @@ include("messages.jl")
 include("presence.jl")
 include("voice.jl")
 include("webhooks.jl")
+include("interactions.jl")
 
 const EVENT_TYPES = Dict{String, Type{<:AbstractEvent}}(
     "READY"                       => Ready,
@@ -76,4 +77,5 @@ const EVENT_TYPES = Dict{String, Type{<:AbstractEvent}}(
     "VOICE_STATE_UPDATE"          => VoiceStateUpdate,
     "VOICE_SERVER_UPDATE"         => VoiceServerUpdate,
     "WEBHOOKS_UPDATE"             => WebhooksUpdate,
+    "INTERACTION_CREATE"          => InteractionCreate,
 )

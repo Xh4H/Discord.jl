@@ -5,7 +5,7 @@ An emoji.
 More details [here](https://discordapp.com/developers/docs/resources/emoji#emoji-object).
 """
 struct Emoji
-    id::Nullable{Snowflake}
+    id::OptionalNullable{Snowflake}  # Unicode emojis have no ID.
     name::String
     roles::Optional{Vector{Snowflake}}
     user::Optional{User}
@@ -14,3 +14,8 @@ struct Emoji
     animated::Optional{Bool}
 end
 @boilerplate Emoji :constructors :docs :lower :merge :mock
+# A Unicode emoji, e.g. for a button: Emoji("🔥").
+Emoji(name::AbstractString) = Emoji(; id=nothing, name=name)
+
+# Whether an emoji is a Unicode emoji rather than a custom one.
+isunicode(e::Emoji) = e.id === nothing || ismissing(e.id)

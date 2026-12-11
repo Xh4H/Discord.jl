@@ -13,6 +13,7 @@ However, should you wish to create your own instances from scratch, all of these
 If a field value can be `missing`, then its keyword is optional.
 
 ```@docs
+Snowflake
 Activity
 ActivityTimestamps
 ActivityParty
@@ -67,4 +68,39 @@ User
 VoiceRegion
 VoiceState
 Webhook
+```
+
+## Interactions
+
+```@docs
+Interaction
+InteractionType
+InteractionData
+InteractionDataOption
+InteractionCallbackType
+ResolvedData
+ApplicationCommand
+ApplicationCommandType
+ApplicationCommandOption
+ApplicationCommandOptionType
+ApplicationCommandOptionChoice
+ApplicationCommandPermission
+ApplicationCommandPermissionType
+GuildApplicationCommandPermissions
+InteractionContextType
+OptionValue
+```
+
+## Components
+
+```@docs
+Component
+ComponentType
+ButtonStyle
+TextInputStyle
+SelectOption
+SelectDefaultValue
+UnfurledMediaItem
+MediaGalleryItem
+MessageFlag
 ```

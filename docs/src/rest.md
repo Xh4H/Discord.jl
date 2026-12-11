@@ -181,3 +181,37 @@ execute_webhook
 execute_slack_compatible_webhook
 execute_github_compatible_webhook
 ```
+
+## Application Commands
+
+```@docs
+application_id
+get_global_application_commands
+create_global_application_command
+get_global_application_command
+edit_global_application_command
+delete_global_application_command
+bulk_overwrite_global_application_commands
+get_guild_application_commands
+create_guild_application_command
+get_guild_application_command
+edit_guild_application_command
+delete_guild_application_command
+bulk_overwrite_guild_application_commands
+get_guild_application_command_permissions
+get_application_command_permissions
+edit_application_command_permissions
+```
+
+## Interactions
+
+```@docs
+create_interaction_response
+get_original_interaction_response
+edit_original_interaction_response
+delete_original_interaction_response
+create_followup_message
+get_followup_message
+edit_followup_message
+delete_followup_message
+```

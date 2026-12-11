@@ -75,6 +75,12 @@ VoiceServerUpdate
 WebhooksUpdate
 ```
 
+## Interactions
+
+```@docs
+InteractionCreate
+```
+
 ## Connecting
 
 ```@docs

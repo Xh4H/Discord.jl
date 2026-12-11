@@ -55,7 +55,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   docs tables (`?type` = nullable, `field?` = optional), not just the examples, and re-run
   the live suite (it captures nothing to disk; use a scratch script for raw payloads).
 - Any user-supplied function called from a long-lived task needs `Base.invokelatest`
-  (Phase 4: interaction handlers, slash command callbacks).
+  (Phase 4: interaction handlers are built on `add_handler!`, so they already get it).
+- An enum value Discord adds later (a new message type, channel type...) makes the whole
+  object fail to parse, and the event arrives as `UnknownEvent`. Phase 2: decide on a
+  tolerant fallback for enum fields (e.g. keep the raw integer).
 
 ## Status after Phase 1 (2026-12-11)
 
@@ -66,6 +69,21 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - Live tests: `DISCORD_TOKEN=... [DISCORD_TEST_CHANNEL=...] julia --project -e 'using Pkg; Pkg.test()'`
   (sending a message is still untested: no test channel given yet).
 - Bad tokens fail fast with a clear error on `open` and REST.
+
+## Status after Phase 4 (2026-12-11)
+
+- Suite: **471/471** offline on Julia 1.13.5 and 1.10.14; **499/499** with the live tests.
+- Doc examples: all 61 interaction/component/command JSON examples in the docs parse (the
+  one exception is a doc example with a 21-digit fake ID, larger than any snowflake); 12 are
+  fixtures, and several round-trip to identical JSON.
+- Verified live: application ID from READY; guild command sync (slash command with choices +
+  user command), get, edit, bulk-delete; the 5 commands of `examples/interactions.jl` are
+  accepted by Discord; an interaction response to a fake interaction gets Discord's
+  `10062 Unknown interaction` (so the request itself is well-formed).
+- **Not yet verified live:** an actual interaction (needs a human to click). Run
+  `DISCORD_TOKEN=... DISCORD_GUILD=<guild id> julia --project examples/interactions.jl` and
+  try `/roll`, `/fruit` (autocomplete), `/poll` (buttons, select), `/feedback` (modal) and
+  right-click a user > Apps > Avatar (deferred response).
 
 ## Breaking changes so far (for the CHANGELOG)
 
@@ -91,6 +109,16 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   `private_channels` is optional. `Resumed` has no fields. `State._trace` is gone.
 - Failed `Response`s carry a `DiscordError` in `exception`.
 - `reply(c, m, embed)` sends `embeds=[embed]`.
+- `MessageType` values now match Discord (the old enum was off by one from 13 on: a reply to
+  a slash command parsed as `MT_THREAD_STARTER_MESSAGE`); renamed to Discord's names
+  (`MT_GUILD_MEMBER_JOIN` → `MT_USER_JOIN`, `MT_USER_PREMIUM_GUILD_SUBSCRIPTION*` →
+  `MT_GUILD_BOOST*`); 15 new types.
+- `Emoji.id` is `OptionalNullable` (partial emojis may omit it). `Member.deaf`/`mute` are
+  optional (resolved members lack them); `Member` gained `permissions` (positional
+  constructor takes one more argument). `Attachment.height`/`width` are nullable.
+- `Message` gained `application_id`, `flags`, `components`.
+- `Snowflake` is exported.
+- Vectors of enums can be given as enum values (they could only be integers before).
 
 ---
 
@@ -159,17 +187,36 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Phase 4: Interactions and application commands
 
-- [ ] Types: `ApplicationCommand`, `ApplicationCommandOption` (+ choices, types),
-      `Interaction`, `InteractionData`, `ResolvedData`, `InteractionResponse`
-- [ ] Components: `ActionRow`, `Button`, `StringSelect`/user/role/channel selects, `TextInput`;
-      newer layout components (sections, containers, etc.) if in scope
-- [ ] Modals
-- [ ] REST: global and guild command CRUD + bulk overwrite, command permissions
-- [ ] REST: create interaction response, get/edit/delete original response, follow-up messages
-- [ ] `INTERACTION_CREATE` event + handler plumbing
-- [ ] High-level helper for slash commands (counterpart to `add_command!`), with autocomplete
-- [ ] Example bot using slash commands + buttons
-- [ ] (Optional) HTTP interactions endpoint with Ed25519 signature verification
+- [x] Types: `Interaction`, `InteractionData` (commands, components and modals in one type),
+      `InteractionDataOption`, `ResolvedData`, `ApplicationCommand`, `ApplicationCommandOption`,
+      choices, command permissions; enums for interaction, callback, command, option, context,
+      component, button and text input types; `MessageFlag` (`MF_EPHEMERAL`...)
+- [x] Components: one recursive `Component` type covering all 20 component types (incl. the
+      layout ones: section, container, media gallery, label...), with builders
+      (`action_row`, `button`, `string_select`, `text_input`, `label`, `container`...)
+- [x] Modals: `show_modal`, `modal_values` (text inputs, selects, radio/checkbox groups,
+      checkboxes, file uploads)
+- [x] REST: global and guild command CRUD + bulk overwrite, command permissions (edit needs a
+      Bearer token, as Discord requires); `application_id(c)` from READY or `/applications/@me`
+- [x] REST: create interaction response (+ `with_response`), get/edit/delete original
+      response, follow-up messages
+- [x] `INTERACTION_CREATE` → `InteractionCreate`
+- [x] High-level API: `add_slash_command!` (with autocomplete), `add_context_command!`,
+      `add_component_handler!` (string or Regex custom IDs), `add_modal_handler!`,
+      `sync_commands!`; `respond`/`reply`, `defer`, `defer_update`, `update_message`,
+      `autocomplete`, `edit_response`, `followup`; `option`, `command_options`,
+      `subcommand`, `focused_option`, `invoker`
+- [x] Example bot: `examples/interactions.jl` (slash commands, autocomplete, buttons, select,
+      modal, user context command, deferred response)
+- [x] Docs: new "Interactions" page; endpoints, event and types added to the other pages
+- [x] Rate limiter: idle queues (and their tasks) are removed after 60 s, since every
+      interaction token is its own route; interaction callbacks skip the global limit
+- [x] Fixed on the way: `MessageType` values (see breaking changes); vectors of enums could
+      not be built from enum values; `Snowflake` wasn't exported
+- [ ] Verify with a real user (see "Status after Phase 4")
+- [ ] (Deferred) HTTP interactions endpoint with Ed25519 signature verification: needs a
+      crypto dependency; gateway interactions cover bots that stay connected
+- [ ] (Phase 5) File attachments in interaction responses and followups (multipart)
 
 ## Phase 2: Refresh the data models
 
@@ -179,7 +226,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 - [ ] `DiscordChannel` + `ChannelType` (forum/media, threads, tags, `default_*` fields, flags)
 - [ ] `Message` (`message_reference`, `referenced_message`, `flags`, `components`,
       `sticker_items`, `thread`, `interaction_metadata`, `poll`, `message_snapshots`, …)
-- [ ] `MessageType` enum (fill gaps, explicit values)
+- [x] `MessageType` enum (fill gaps, explicit values) — done in Phase 4
 - [ ] `Role` (`tags`, icon, `flags`), `Emoji`, `Embed`, `Attachment`, `Invite`, `Webhook`,
       `Integration`, `AuditLog` (new action types), `VoiceState`, `Activity`, `Presence`
 - [ ] Remove dead types: `GuildEmbed` (→ widget), `MessageApplication`, store channels
@@ -189,7 +236,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 ## Phase 3: Missing gateway events
 
 - [ ] Threads: `THREAD_CREATE/UPDATE/DELETE/LIST_SYNC/MEMBER_UPDATE/MEMBERS_UPDATE`
-- [ ] `INTERACTION_CREATE` (see Phase 4)
+- [x] `INTERACTION_CREATE` (see Phase 4)
 - [ ] `MESSAGE_REACTION_REMOVE_EMOJI`, `MESSAGE_POLL_VOTE_ADD/REMOVE`
 - [ ] `GUILD_STICKERS_UPDATE`, `GUILD_EMOJIS_UPDATE` (check shape), `GUILD_AUDIT_LOG_ENTRY_CREATE`
 - [ ] `GUILD_SCHEDULED_EVENT_*`, `STAGE_INSTANCE_*`, `INVITE_CREATE/DELETE`

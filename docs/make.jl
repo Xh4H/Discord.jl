@@ -8,6 +8,7 @@ makedocs(;
         "Home"     => "index.md",
         "Client"   => "client.md",
         "Events"   => "events.md",
+        "Interactions" => "interactions.md",
         "REST API" => "rest.md",
         "Helpers"  => "helpers.md",
         "Types"    => "types.md",

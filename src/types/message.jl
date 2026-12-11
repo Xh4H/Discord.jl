@@ -1,33 +1,74 @@
-export Message
+export Message,
+    MessageFlag
+
+"""
+Flags of a [`Message`](@ref), combined with bitwise OR into its `flags`.
+Send `flags=Int(MF_EPHEMERAL)` (or `ephemeral=true` with [`respond`](@ref)) to reply to an
+interaction privately, and `MF_IS_COMPONENTS_V2` to use layout components.
+More details [here](https://discord.com/developers/docs/resources/message#message-object-message-flags).
+"""
+@enum MessageFlag begin
+    MF_CROSSPOSTED=1<<0
+    MF_IS_CROSSPOST=1<<1
+    MF_SUPPRESS_EMBEDS=1<<2
+    MF_SOURCE_MESSAGE_DELETED=1<<3
+    MF_URGENT=1<<4
+    MF_HAS_THREAD=1<<5
+    MF_EPHEMERAL=1<<6
+    MF_LOADING=1<<7
+    MF_FAILED_TO_MENTION_SOME_ROLES_IN_THREAD=1<<8
+    MF_SUPPRESS_NOTIFICATIONS=1<<12
+    MF_IS_VOICE_MESSAGE=1<<13
+    MF_HAS_SNAPSHOT=1<<14
+    MF_IS_COMPONENTS_V2=1<<15
+end
+@boilerplate MessageFlag :export :lower
+Base.:|(a::MessageFlag, b::MessageFlag) = Int(a) | Int(b)
+Base.:|(a::Integer, b::MessageFlag) = a | Int(b)
+Base.:|(a::MessageFlag, b::Integer) = Int(a) | b
 
 """
 A [`Message`](@ref)'s type.
 More details [here](https://discordapp.com/developers/docs/resources/channel#message-object-message-types).
 """
 @enum MessageType begin
-    MT_DEFAULT
-    MT_RECIPIENT_ADD
-    MT_RECIPIENT_REMOVE
-    MT_CALL
-    MT_CHANNEL_NAME_CHANGE
-    MT_CHANNEL_ICON_CHANGE
-    MT_CHANNEL_PINNED_MESSAGE
-    MT_GUILD_MEMBER_JOIN
-    MT_USER_PREMIUM_GUILD_SUBSCRIPTION
-    MT_USER_PREMIUM_GUILD_SUBSCRIPTION_TIER_1
-    MT_USER_PREMIUM_GUILD_SUBSCRIPTION_TIER_2
-    MT_USER_PREMIUM_GUILD_SUBSCRIPTION_TIER_3
-    MT_CHANNEL_FOLLOW_ADD
-    MT_GUILD_DISCOVERY_DISQUALIFIED
-    MT_GUILD_DISCOVERY_REQUALIFIED
-    MT_GUILD_DISCOVERY_GRACE_PERIOD_INITIAL_WARNING
-    MT_GUILD_DISCOVERY_GRACE_PERIOD_FINAL_WARNING
-    MT_THREAD_CREATED
-    MT_REPLY
-    MT_CHAT_INPUT_COMMAND
-    MT_THREAD_STARTER_MESSAGE
-    MT_GUILD_INVITE_REMINDER
-    MT_CONTEXT_MENU_COMMAND
+    MT_DEFAULT=0
+    MT_RECIPIENT_ADD=1
+    MT_RECIPIENT_REMOVE=2
+    MT_CALL=3
+    MT_CHANNEL_NAME_CHANGE=4
+    MT_CHANNEL_ICON_CHANGE=5
+    MT_CHANNEL_PINNED_MESSAGE=6
+    MT_USER_JOIN=7
+    MT_GUILD_BOOST=8
+    MT_GUILD_BOOST_TIER_1=9
+    MT_GUILD_BOOST_TIER_2=10
+    MT_GUILD_BOOST_TIER_3=11
+    MT_CHANNEL_FOLLOW_ADD=12
+    MT_GUILD_DISCOVERY_DISQUALIFIED=14
+    MT_GUILD_DISCOVERY_REQUALIFIED=15
+    MT_GUILD_DISCOVERY_GRACE_PERIOD_INITIAL_WARNING=16
+    MT_GUILD_DISCOVERY_GRACE_PERIOD_FINAL_WARNING=17
+    MT_THREAD_CREATED=18
+    MT_REPLY=19
+    MT_CHAT_INPUT_COMMAND=20
+    MT_THREAD_STARTER_MESSAGE=21
+    MT_GUILD_INVITE_REMINDER=22
+    MT_CONTEXT_MENU_COMMAND=23
+    MT_AUTO_MODERATION_ACTION=24
+    MT_ROLE_SUBSCRIPTION_PURCHASE=25
+    MT_INTERACTION_PREMIUM_UPSELL=26
+    MT_STAGE_START=27
+    MT_STAGE_END=28
+    MT_STAGE_SPEAKER=29
+    MT_STAGE_TOPIC=31
+    MT_GUILD_APPLICATION_PREMIUM_SUBSCRIPTION=32
+    MT_GUILD_INCIDENT_ALERT_MODE_ENABLED=36
+    MT_GUILD_INCIDENT_ALERT_MODE_DISABLED=37
+    MT_GUILD_INCIDENT_REPORT_RAID=38
+    MT_GUILD_INCIDENT_REPORT_FALSE_ALARM=39
+    MT_PURCHASE_NOTIFICATION=44
+    MT_POLL_RESULT=46
 end
 @boilerplate MessageType :export :lower
 
@@ -88,5 +129,8 @@ struct Message
     type::Optional{MessageType}
     activity::Optional{MessageActivity}
     application::Optional{MessageApplication}
+    application_id::Optional{Snowflake}
+    flags::Optional{Int}
+    components::Optional{Vector{Component}}
 end
 @boilerplate Message :constructors :docs :lower :merge :mock

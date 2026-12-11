@@ -1,7 +1,11 @@
 # First millisecond of 2015.
 const DISCORD_EPOCH = 1420070400000
 
-# Discord's form of ID.
+export Snowflake
+
+"""
+Discord's form of ID: an unsigned 64-bit integer. Parse one with `parse(Snowflake, s)`.
+"""
 const Snowflake = UInt64
 
 snowflake(s::Integer) = Snowflake(s)
@@ -32,6 +36,9 @@ lowered(x::DateTime) = round(Int, datetime2unix(x))
 lowered(x::Permissions) = string(x)
 lowered(x::Union{Integer, Bool}) = x
 lowered(x::Vector) = lowered.(x)
+lowered(x::AbstractDict) = Dict(string(k) => lowered(v) for (k, v) in x)
+lowered(x::AbstractString) = x
+lowered(x::AbstractFloat) = x
 lowered(x::Nothing) = nothing
 lowered(x) = JSON.lower(x)
 
@@ -68,6 +75,16 @@ macro lower(T)
     end
 end
 
+"""
+The value of an application command option or choice: a string, integer, double or boolean.
+"""
+const OptionValue = Union{String, Int64, Float64, Bool}
+
+optionvalue(x::Bool) = x
+optionvalue(x::Integer) = Int64(x)
+optionvalue(x::AbstractFloat) = Float64(x)
+optionvalue(x::AbstractString) = String(x)
+
 # Define Base.merge for a type.
 macro merge(T)
     quote
@@ -94,10 +111,21 @@ field(k::QuoteNode, ::Type{T}) where T = :($T(kwargs[$k]))
 field(k::QuoteNode, ::Type{Vector{Snowflake}}) = :(snowflake.(kwargs[$k]))
 field(k::QuoteNode, ::Type{Vector{DateTime}}) = :(datetime.(kwargs[$k]))
 field(k::QuoteNode, ::Type{Vector{T}}) where T = :($T.(kwargs[$k]))
-function field(k::QuoteNode, ::Type{T}) where T <: Enum
-    return :(kwargs[$k] isa Integer ? $T(Int(kwargs[$k])) :
-             kwargs[$k] isa $T ? kwargs[$k] : $T(kwargs[$k]))
+field(k::QuoteNode, ::Type{OptionValue}) = :(optionvalue(kwargs[$k]))
+# Maps keyed by snowflake, e.g. resolved interaction data. JSON object keys arrive as Symbols.
+function field(k::QuoteNode, ::Type{Dict{Snowflake, T}}) where T
+    return :(Dict{Snowflake, $T}(snowflake(string(id)) => $T(v) for (id, v) in kwargs[$k]))
 end
+# Localization maps (locale => text), from parsed JSON or from the user.
+function field(k::QuoteNode, ::Type{Dict{String, String}})
+    return :(Dict{String, String}(string(l) => string(v) for (l, v) in kwargs[$k]))
+end
+# Enums come as integers from Discord, or as themselves from the user.
+enumvalue(::Type{T}, x::T) where T <: Enum = x
+enumvalue(::Type{T}, x::Integer) where T <: Enum = T(Int(x))
+enumvalue(::Type{T}, x) where T <: Enum = T(x)
+field(k::QuoteNode, ::Type{T}) where T <: Enum = :(enumvalue($T, kwargs[$k]))
+field(k::QuoteNode, ::Type{Vector{T}}) where T <: Enum = :(map(x -> enumvalue($T, x), kwargs[$k]))
 function field(k::QuoteNode, ::Type{Optional{T}}) where T
     return :(haskey(kwargs, $k) ? $(field(k, T)) : missing)
 end
@@ -174,6 +202,9 @@ mock(::Type{Bool}; kwargs...) = rand(Bool)
 mock(::Type{DateTime}; kwargs...) = now()
 mock(::Type{AbstractString}; kwargs...) = randstring()
 mock(::Type{Dict{Symbol, Any}}; kwargs...) = Dict(:a => mock(String), :b => mock(Int))
+mock(::Type{Dict{String, String}}; kwargs...) = Dict("en-US" => randstring())
+mock(::Type{Dict{Snowflake, T}}; kwargs...) where T = Dict(mock(Snowflake) => mock(T; kwargs...))
+mock(::Type{OptionValue}; kwargs...) = randstring()
 mock(::Type{T}; kwargs...) where T <: AbstractString = T(randstring())
 mock(::Type{T}; kwargs...) where T <: Integer = abs(rand(T))
 mock(::Type{T}; kwargs...) where T <: Enum = instances(T)[rand(1:length(instances(T)))]
@@ -239,11 +270,14 @@ include("emoji.jl")
 include("reaction.jl")
 include("presence.jl")
 include("channel.jl")
+include("component.jl")
+include("application_command.jl")
 include("webhook.jl")
 include("invite_metadata.jl")
 include("member.jl")
 include("voice_state.jl")
 include("message.jl")
+include("interaction.jl")
 include("guild.jl")
 include("invite.jl")
 include("audit_log.jl")

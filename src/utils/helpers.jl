@@ -177,7 +177,7 @@ function Base.print(io::IO, m::Member)
     end
 end
 function Base.print(io::IO, e::Emoji)
-    s = if e.id === nothing
+    s = if isunicode(e)
         coalesce(e.require_colons, false) ? ":$(e.name):" : e.name
     else
         coalesce(e.animated, false) ? "<a:$(e.name):$(e.id)>" : "<:$(e.name):$(e.id)>"

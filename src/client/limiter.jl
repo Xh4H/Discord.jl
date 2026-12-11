@@ -14,15 +14,24 @@ const REACTION_REGEX = r"/reactions/[^/]+"
 const GLOBAL_LIMIT = 45
 const GLOBAL_WINDOW = 1.0
 
+# Seconds a queue may sit idle before it's removed. Some routes are used once (e.g. each
+# interaction has its own token), so idle queues and their tasks must not pile up.
+const QUEUE_IDLE = Ref(60.0)
+
+# Interaction responses don't count towards the global limit.
+exempt_from_global(route::AbstractString) = startswith(route, "POST /interactions/")
+
 # A rate limited job queue for one route.
 mutable struct JobQueue
     remaining::Nullable{Int}
     reset::Nullable{DateTime}  # UTC.
     bucket::Nullable{String}   # Discord's bucket ID, for debugging.
     jobs::Channel{Function}    # These functions must return an HTTP response, or nothing.
+    last_used::Float64         # When the last job finished, from time().
+    check_pending::Bool        # Whether an idle check is scheduled (at most one is).
 
     function JobQueue(route::AbstractString, limiter)
-        q = new(nothing, nothing, nothing, Channel{Function}(Inf))
+        q = new(nothing, nothing, nothing, Channel{Function}(Inf), time(), false)
         errormonitor(@async run_jobs(q, route, limiter))
         return q
     end
@@ -42,15 +51,54 @@ end
 # Schedule a job.
 function enqueue!(f::Function, l::Limiter, method::Symbol, endpoint::AbstractString)
     route = parse_endpoint(endpoint, method)
-    q = withsem(l.sem) do
-        get!(() -> JobQueue(route, l), l.queues, route)
+    # Put the job while holding the lock, so that the queue can't retire in between.
+    withsem(l.sem) do
+        q = get!(() -> JobQueue(route, l), l.queues, route)
+        put!(q.jobs, f)
     end
-    put!(q.jobs, f)
 end
 
-# Run the jobs of a queue, one at a time and in order.
+# A job that only checks whether its queue has been idle long enough to be removed.
+idle_check() = nothing
+
+# Schedule an idle check, unless one is already scheduled.
+function schedule_idle_check(q::JobQueue, delay::Real=QUEUE_IDLE[])
+    q.check_pending && return
+    q.check_pending = true
+    Timer(delay) do _
+        try
+            put!(q.jobs, idle_check)
+        catch
+            # The queue was already removed.
+        end
+    end
+    return
+end
+
+# Remove a queue if it has no jobs, hasn't been used for a while and its bucket has reset.
+# Returns whether it was removed.
+function retire!(q::JobQueue, route::AbstractString, l::Limiter)
+    return withsem(l.sem) do
+        isready(q.jobs) && return false
+        time() - q.last_used < QUEUE_IDLE[] && return false
+        q.reset !== nothing && now(UTC) < q.reset && return false
+        get(l.queues, route, nothing) === q && delete!(l.queues, route)
+        close(q.jobs)
+        return true
+    end
+end
+
+# Run the jobs of a queue, one at a time and in order, until it's idle for long enough.
 function run_jobs(q::JobQueue, route::AbstractString, l::Limiter)
+    schedule_idle_check(q)
     for f in q.jobs
+        if f === idle_check
+            q.check_pending = false
+            retire!(q, route, l) && return
+            # Busy, recently used or still limited: check again later.
+            schedule_idle_check(q, max(1.0, QUEUE_IDLE[] - (time() - q.last_used)))
+            continue
+        end
         while true
             wait_limits(q, route, l)
             r = try
@@ -66,6 +114,8 @@ function run_jobs(q::JobQueue, route::AbstractString, l::Limiter)
             # Rate limited: run the same job again once the limit resets.
             @debug "Rate limited" route bucket=q.bucket reset=q.reset global_reset=l.reset
         end
+        q.last_used = time()
+        schedule_idle_check(q)
     end
 end
 
@@ -86,6 +136,7 @@ function wait_limits(q::JobQueue, route::AbstractString, l::Limiter)
     end
 
     # Proactive global limit.
+    exempt_from_global(route) && return
     lock(l.glock) do
         t = time()
         filter!(s -> t - s < GLOBAL_WINDOW, l.sent)

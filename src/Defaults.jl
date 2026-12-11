@@ -4,7 +4,7 @@ export handler_cached,
     mandatory
 
 using Discord
-using Discord: logkws, withsem
+using Discord: logkws, withsem, snowflake
 using Setfield
 
 function mandatory(c::Client, e::Ready)
@@ -13,6 +13,7 @@ function mandatory(c::Client, e::Ready)
     # The session ID and resume URL are stored by the gateway itself.
     c.state.v = e.v
     c.state.user = e.user
+    haskey(e.application, :id) && (c.application_id = snowflake(e.application[:id]))
 
     c.use_cache || return
 

@@ -8,7 +8,7 @@ struct Attachment
     size::Int
     url::String
     proxy_url::String
-    height::Optional{Int}
-    width::Optional{Int}
+    height::OptionalNullable{Int}
+    width::OptionalNullable{Int}
 end
 @boilerplate Attachment :constructors :docs :lower :merge :mock

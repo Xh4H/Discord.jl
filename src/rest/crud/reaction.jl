@@ -1,6 +1,6 @@
 create(c::Client, ::Type{Reaction}, m::Message, emoji::StringOrChar) = create_reaction(c, m.channel_id, m.id, emoji)
 function create(c::Client, ::Type{Reaction}, m::Message, e::Emoji)
-    emoji = e.id === nothing ? e.name : "$(e.name):$(e.id)"
+    emoji = isunicode(e) ? e.name : "$(e.name):$(e.id)"
     return create_reaction(c, m.channel_id, m.id, emoji)
 end
 
@@ -16,6 +16,6 @@ function delete(c::Client, emoji::StringOrChar, m::Message, u::User)
     end
 end
 function delete(c::Client, e::Emoji, m::Message, u::User)
-    emoji = e.id === nothing ? e.name : "$(e.name):$(e.id)"
+    emoji = isunicode(e) ? e.name : "$(e.name):$(e.id)"
     delete(c, emoji, m, u)
 end

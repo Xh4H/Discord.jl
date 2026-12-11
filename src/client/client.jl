@@ -125,6 +125,8 @@ mutable struct Client
     p_global::String       # Default command prefix.
     p_guilds::Dict{Snowflake, String}  # Command prefix overrides.
     handlers::Dict{Type{<:AbstractEvent}, Dict{Symbol, AbstractHandler}}  # Event handlers.
+    application_id::Nullable{Snowflake}  # The bot's application, from READY or the API.
+    app_commands::Dict{Nullable{Snowflake}, Dict{Tuple{String, ApplicationCommandType}, Any}}  # Defined application commands, by guild (nothing: global).
 
     function Client(
         token::String;
@@ -165,6 +167,8 @@ mutable struct Client
             prefix,       # p_global
             Dict(),       # p_guilds
             Dict(),       # handlers
+            nothing,      # application_id
+            Dict(),       # app_commands
         )
 
         add_handler!(c, Defaults; tag=DEFAULT_HANDLER_TAG, priority=typemax(Int) - 10)

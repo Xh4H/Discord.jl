@@ -65,6 +65,51 @@
         @test update_presence(c; status=PS_IDLE, activities=[Dict("name" => "tests", "type" => 0)])
     end
 
+    @testset "Application commands" begin
+        # The application ID comes with READY.
+        @test c.application_id !== nothing
+        guild = first(keys(c.state.guilds))
+
+        # Don't clobber real commands: only use a guild where the bot has none.
+        r = fetch(get_guild_application_commands(c, guild))
+        @test r.ok
+        if r.ok && isempty(r.val)
+            add_slash_command!(c, "djl-test", "Discord.jl live test"; guild=guild, options=[
+                ApplicationCommandOption(;
+                    type=OPT_STRING, name="text", description="Some text", required=true,
+                    choices=["A" => "a", "B" => "b"],
+                ),
+            ]) do c, i
+                reply(c, i, option(i, "text"); ephemeral=true)
+            end
+            add_context_command!(c, ACT_USER, "DJL test", (c, i) -> nothing; guild=guild)
+
+            r = sync_commands!(c)[guild]
+            @test r.ok
+            @test sort(map(x -> x.name, r.val)) == ["DJL test", "djl-test"]
+            cmd = only(filter(x -> x.type === ACT_CHAT_INPUT, r.val))
+            @test cmd.application_id == c.application_id
+            @test cmd.options[1].choices[2].value == "b"
+
+            r = fetch(edit_guild_application_command(c, guild, cmd.id; description="Edited"))
+            @test r.ok && r.val.description == "Edited"
+            r = fetch(get_guild_application_command(c, guild, cmd.id))
+            @test r.ok && r.val.description == "Edited"
+
+            # Clean up.
+            r = fetch(bulk_overwrite_guild_application_commands(c, guild, []))
+            @test r.ok && isempty(r.val)
+        else
+            @info "Skipping application command tests: the bot has commands in guild $guild"
+        end
+
+        # Responding to an interaction that doesn't exist is an error from Discord, not
+        # from us: the request is well-formed.
+        r = fetch(create_interaction_response(c, 1, "token"; type=IRT_CHANNEL_MESSAGE_WITH_SOURCE, data=Dict(:content => "x")))
+        @test !r.ok && r.exception isa DiscordError
+        @info "Responding to a fake interaction" status=r.exception.status code=r.exception.code message=r.exception.message
+    end
+
     @testset "Resuming" begin
         seq = c.hb_seq
         Discord.reconnect(c; resume=true)
