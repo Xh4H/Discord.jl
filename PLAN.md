@@ -103,6 +103,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
   scheduled event, auto moderation, poll vote, soundboard and monetization events. They're
   tested with payloads built from the docs' field tables.
 
+## Status after Phase 6 (2026-12-11)
+
+- Suite: **654/654** offline on Julia 1.13.5 and 1.10.14; **740/740** with the live tests.
+- Docs build with no warnings besides deployment being skipped locally.
+
 ## Status after Phase 5 (2026-12-11)
 
 - Suite: **644/644** offline on Julia 1.13.5 and 1.10.14; **730/730** with the live tests.
@@ -386,8 +391,19 @@ Of 220 routes usable by bots, 111 were missing; all are covered now, except the 
 
 ## Phase 6: Docs, examples, release
 
-- [ ] Update `docs/` (Documenter), with a tutorial covering intents + slash commands
-- [ ] Update `examples/`
-- [ ] README (requirements, intents, privileged intent setup in the developer portal)
+- [x] Tutorial rewritten: Developer Portal setup, intents, and a currency bot with slash
+      commands, options, ephemeral replies, allowed mentions and buttons
+      (`examples/wager.jl`, checked with fake interactions)
+- [x] Examples: text-command examples ask for `INTENT_MESSAGE_CONTENT` (checked with fake
+      messages); `commands.jl` shows parsing, fallbacks and help; `rest.jl`/`crud.jl` work in a
+      given channel (files, replies, threads, reasons) and were run live; `test/examples.jl`
+      loads every example
+- [x] README and docs home: requirements, bot setup, intents, a slash command example, CI badge
+- [x] Docs build with Documenter 1.x (strict checks pass); stale docs Manifest removed;
+      `.github/workflows/docs.yml` deploys to `gh-pages` from `master` and tags
 - [x] Replace all `discordapp.com` doc links with `discord.com` (done in Phase 5)
-- [ ] Bump the version to `0.2.0`, write a CHANGELOG with the breaking changes
+- [x] Version `0.2.0`, `CHANGELOG.md` with the breaking changes
+- [x] Chris de Graaf removed from the authors (`Project.toml`, docs); still credited in the
+      README, and the LICENSE copyright line is unchanged
+- Left to the maintainer: merge `discord-api-v10` into `master`, check that GitHub Pages
+  serves `gh-pages`, tag `v0.2.0`, and maybe register the package in General

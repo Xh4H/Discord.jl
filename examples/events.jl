@@ -1,3 +1,10 @@
+# Event handlers: everything, a few times, with predicates, and with blocking aggregation.
+#
+#   DISCORD_TOKEN=... julia --project examples/events.jl
+#
+# Reading messages needs the privileged MESSAGE_CONTENT intent: enable "Message Content
+# Intent" in the Bot tab of the Developer Portal.
+
 module Events
 
 using Dates
@@ -12,7 +19,7 @@ function predicate(c::Client, e::MessageCreate)
 end
 
 function main()
-    c = Client(ENV["DISCORD_TOKEN"])
+    c = Client(ENV["DISCORD_TOKEN"]; intents=INTENTS_DEFAULT | INTENT_MESSAGE_CONTENT)
     open(c)
 
     # This handler runs on all MessageCreate events.

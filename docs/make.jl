@@ -3,7 +3,13 @@ using Discord
 
 makedocs(;
     modules=[Discord],
-    format=Documenter.HTML(; assets=["assets/logo.png"]),
+    checkdocs=:exports,
+    format=Documenter.HTML(;
+        prettyurls=get(ENV, "CI", nothing) == "true",
+        # The REST API page documents every endpoint.
+        size_threshold=500 * 2^10,
+        size_threshold_warn=300 * 2^10,
+    ),
     pages=[
         "Home"     => "index.md",
         "Client"   => "client.md",
@@ -14,9 +20,9 @@ makedocs(;
         "Types"    => "types.md",
         "Tutorial" => "tutorial.md",
     ],
-    repo="https://github.com/Xh4H/Discord.jl/blob/{commit}{path}#L{line}",
+    repo=Remotes.GitHub("Xh4H", "Discord.jl"),
     sitename="Discord.jl",
-    authors="Xh4H <sindur.esl@gmail.com>, christopher-dG <chrisadegraaf@gmail.com>",
+    authors="Xh4H <sindur.esl@gmail.com>",
 )
 
 deploydocs(;

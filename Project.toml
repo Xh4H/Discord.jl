@@ -1,7 +1,7 @@
 name = "Discord"
 uuid = "fcbf000d-02fd-53f1-af91-d952191673d3"
-version = "0.2.0-DEV"
-authors = ["Xh4H <sindur.esl@gmail.com>, Chris de Graaf <chrisadegraaf@gmail.com>"]
+version = "0.2.0"
+authors = ["Xh4H <sindur.esl@gmail.com>"]
 
 [deps]
 Base64 = "2a0f44e3-6c83-55bd-87e4-b1978d98bd5f"

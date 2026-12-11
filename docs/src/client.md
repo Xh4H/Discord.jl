@@ -25,6 +25,9 @@ update_voice_state
 update_presence
 heartbeat_ping
 Intent
+INTENTS_DEFAULT
+INTENTS_PRIVILEGED
+INTENTS_ALL
 has_intent
 ```
 

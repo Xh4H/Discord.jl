@@ -1,155 +1,120 @@
-# TODO: This runs but is outdated and isn't a good reference anymore.
+# A currency bot: members get tokens over time, and can give them away or wager them.
+# It's the bot built in the tutorial (docs/src/tutorial.md).
+#
+#   DISCORD_TOKEN=... DISCORD_GUILD=... julia --project examples/wager.jl
+#
+# With DISCORD_GUILD (a guild ID), the commands are created in that guild and are available
+# immediately. Without it, they're global.
 
 module Wager
 
 using Dates
 using Discord
 
-# Guild ID -> username -> token count.
-const TOKENS = Dict{Discord.Snowflake, Dict{String, UInt}}()
 const TOKEN_START = 100
+const TOKEN_INCREMENT = 10
 const TOKEN_INTERVAL = Minute(30)
-const TOKEN_INCREMENT = 100
 
-"""
-Add users to the token cache via a `GuildCreate` event.
-"""
-function add_users(c::Client, e::GuildCreate)
-    if !haskey(TOKENS, e.guild.id)
-        TOKENS[e.guild.id] = Dict()
-    end
+# Guild ID => user ID => token count. Kept in memory: it's lost when the bot stops.
+const TOKENS = Dict{Snowflake, Dict{Snowflake, Int}}()
 
-    guild = TOKENS[e.guild.id]
+# The token counts of a guild's members.
+balances(guild::Snowflake) = get!(Dict{Snowflake, Int}, TOKENS, guild)
+# A member's token count. Members start with TOKEN_START tokens.
+tokens(guild::Snowflake, user::Snowflake) = get!(balances(guild), user, TOKEN_START)
 
-    for m in e.guild.members
-        if !haskey(guild, m.user.username)
-            guild[m.user.username] = TOKEN_START
-        end
-    end
-end
-
-"""
-Give out tokens to all users on an interval.
-"""
+# Give tokens to everyone, every TOKEN_INTERVAL.
 function distribute_tokens(c::Client)
     while isopen(c)
-        for g in keys(TOKENS)
-            for u in keys(g)
-                g[u] += TOKEN_INCREMENT
-            end
-        end
         sleep(TOKEN_INTERVAL)
+        for guild in values(TOKENS), user in keys(guild)
+            guild[user] += TOKEN_INCREMENT
+        end
     end
 end
 
-"""
-Insert a guild and/or user from a message into the token cache if they don't exist.
-"""
-function ensure_updated(m::Message)
-    if !haskey(TOKENS, m.guild_id)
-        TOKENS[m.guild_id] = Dict()
-    end
-    if !haskey(TOKENS[m.guild_id], m.author.username)
-        TOKENS[m.guild_id][m.author.username] = TOKEN_START
-    end
+# /tokens
+function show_tokens(c::Client, i::Interaction)
+    reply(c, i, "You have $(tokens(i.guild_id, invoker(i).id)) tokens."; ephemeral=true)
 end
 
-"""
-Get the token count for the user who sent a message.
-"""
-token_count(m::Message) = get(get(TOKENS, m.guild_id, Dict()), m.author.username, 0)
-
-"""
-Reply to a message with the author's token count via a `MessageCreate` event.
-"""
-function reply_token_count(c::Client, m::Message)
-    ensure_updated(m)
-    reply(c, m, "You have $(token_count(m)) tokens.")
+# /leaderboard
+function show_leaderboard(c::Client, i::Interaction)
+    top = first(sort(collect(balances(i.guild_id)); by=last, rev=true), 10)
+    isempty(top) && return reply(c, i, "Nobody has played yet.")
+    lines = ["$n. <@$user>: $count" for (n, (user, count)) in enumerate(top)]
+    # Mentions show names, but don't notify anyone.
+    reply(c, i, join(lines, "\n"); allowed_mentions=(; parse=[]))
 end
 
-"""
-Reply to a message with the guild's token leaderboard via a `MessageCreate` event.
-"""
-function reply_token_leaderboard(c::Client, m::Message)
-    ensure_updated(m)
-
-    # Get user => token count pairs by token count in descending order.
-    sorted = sort(collect(TOKENS[m.guild_id]); by=p -> p.second, rev=true)
-
-    entries = String[]
-    for i in 1:min(10, length(sorted))  # Display at most 10.
-        user, tokens = sorted[i]
-        push!(entries, "$user: $tokens")
-    end
-
-    reply(c, m, join(entries, "\n"))
-end
-
-"""
-Transfer tokens from one user to another via a `MessageCreate` event.
-"""
-function send_tokens(c::Client, m::Message)
-    ensure_updated(m)
-
-    words = split(m.content)
-    if length(words) < 3
-        return reply(c, m, "Invalid !send command.")
-    end
-
-    tokens = tryparse(UInt, words[2])
-    tokens === nothing && return reply(c, m, "'$(words[2])' is not a valid number.")
-
-    recipient = words[3]
-    if !haskey(TOKENS[m.guild_id], recipient)
-        return reply(c, m, "Couldn't find user '$recipient' in this guild.")
-    end
-    if token_count(m) < tokens
-        return reply(c, m, "You don't have enough tokens to give.")
-    end
-
-    TOKENS[m.guild_id][m.author.username] -= tokens
-    TOKENS[m.guild_id][recipient] += tokens
-    reply(c, m, "You sent $tokens tokens to $recipient.")
-end
-
-"""
-Wager a user's tokens via a `MessageCreate` event. The user either doubles their bet or
-loses it.
-"""
-function wager_tokens(c::Client, m::Message)
-    ensure_updated(m)
-
-    words = split(m.content)
-    if length(words) < 2
-        return reply(c, m, "Invalid !wager command.")
-    end
-
-    tokens = try
-        parse(UInt, words[2])
-    catch
-        return reply(c, m, "'$(words[2])' is not a valid number of tokens.")
-    end
-    if token_count(m) < tokens
-        return reply(c, m, "You don't have enough tokens to wager.")
-    end
-
-    if rand() > 0.5
-        TOKENS[m.guild_id][m.author.username] += tokens
-        reply(c, m, "You win!")
+# /give user amount
+function give_tokens(c::Client, i::Interaction)
+    sender = invoker(i).id
+    # User options are IDs; the users themselves are in the interaction's resolved data.
+    recipient = parse(Snowflake, option(i, "user"))
+    amount = option(i, "amount")
+    if i.data.resolved.users[recipient].bot === true
+        reply(c, i, "Bots don't need tokens."; ephemeral=true)
+    elseif recipient == sender
+        reply(c, i, "You can't give tokens to yourself."; ephemeral=true)
+    elseif tokens(i.guild_id, sender) < amount
+        reply(c, i, "You don't have enough tokens."; ephemeral=true)
     else
-        TOKENS[m.guild_id][m.author.username] -= tokens
-        reply(c, m, "You lose.")
+        balances(i.guild_id)[sender] -= amount
+        balances(i.guild_id)[recipient] = tokens(i.guild_id, recipient) + amount
+        reply(c, i, "<@$sender> gave $amount tokens to <@$recipient>.")
     end
+end
+
+# Flip a coin for a member's tokens: the result, and a button to play again.
+function wager(guild::Snowflake, user::Snowflake, amount::Int)
+    tokens(guild, user) < amount && return (; content="You don't have enough tokens.", ephemeral=true)
+    won = rand(Bool)
+    balances(guild)[user] += won ? amount : -amount
+    result = won ? "won" : "lost"
+    return (;
+        content="<@$user> wagered $amount tokens and $(result)! They have $(tokens(guild, user)) now.",
+        allowed_mentions=(; parse=[]),
+        components=[action_row(button(; label="Wager $amount", custom_id="wager:$amount", emoji="🪙"))],
+    )
+end
+
+# /wager amount
+function wager_tokens(c::Client, i::Interaction)
+    respond(c, i; wager(i.guild_id, invoker(i).id, option(i, "amount"))...)
+end
+
+# The button under a wager: whoever clicks it wagers the same amount.
+function wager_again(c::Client, i::Interaction)
+    amount = parse(Int, split(i.data.custom_id, ':')[2])
+    respond(c, i; wager(i.guild_id, invoker(i).id, amount)...)
+end
+
+# Define the commands, globally or in one guild.
+function define_commands!(c::Client; guild=nothing)
+    # The commands only make sense in guilds.
+    defaults = (; guild=guild, contexts=[ICT_GUILD])
+
+    add_slash_command!(c, "tokens", "See how many tokens you have", show_tokens; defaults...)
+    add_slash_command!(c, "leaderboard", "See who has the most tokens", show_leaderboard; defaults...)
+    add_slash_command!(c, "give", "Give tokens to someone", give_tokens; defaults..., options=[
+        ApplicationCommandOption(; type=OPT_USER, name="user", description="Who to give tokens to", required=true),
+        ApplicationCommandOption(; type=OPT_INTEGER, name="amount", description="How many", required=true, min_value=1),
+    ])
+    add_slash_command!(c, "wager", "Bet tokens on a coin flip", wager_tokens; defaults..., options=[
+        ApplicationCommandOption(; type=OPT_INTEGER, name="amount", description="How many", required=true, min_value=1),
+    ])
+    add_component_handler!(c, r"^wager:\d+$", wager_again)
 end
 
 function main()
-    c = Client(ENV["DISCORD_TOKEN"]; prefix='!')
-    add_handler!(c, GuildCreate, add_users)
-    add_command!(c, :count, reply_token_count)
-    add_command!(c, :leaderboard, reply_token_leaderboard)
-    add_command!(c, :send, send_tokens)
-    add_command!(c, :wager, wager_tokens)
+    c = Client(ENV["DISCORD_TOKEN"]; presence=(; activities=[(; name="/wager", type=AT_GAME)]))
+    guild = haskey(ENV, "DISCORD_GUILD") ? parse(Snowflake, ENV["DISCORD_GUILD"]) : nothing
+    define_commands!(c; guild=guild)
     open(c)
+    for (guild, r) in sync_commands!(c)
+        r.ok || @error "Creating commands failed" guild exception=r.exception
+    end
     @async distribute_tokens(c)
     return c
 end
