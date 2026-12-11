@@ -13,7 +13,7 @@ function main()
     c = Client(ENV["DISCORD_TOKEN"])
     channel_id = parse(Snowflake, ENV["DISCORD_CHANNEL_ID"])
 
-    # Send a request: this returns a Future right away.
+    # Send a request: this returns a ResponseFuture right away.
     future = get_channel(c, channel_id)
     # Then await it, for a Response.
     resp = fetch(future)

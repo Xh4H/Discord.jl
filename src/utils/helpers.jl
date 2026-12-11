@@ -194,7 +194,7 @@ end
         at::Bool=false,
         reference::Bool=true,
         kwargs...,
-    ) -> Future{Response}
+    ) -> ResponseFuture{Message}
 
 Reply to a [`Message`](@ref), with some text or an embed. The reply is linked to the message
 (Discord shows it as a reply, and pings its author unless `allowed_mentions` says
@@ -512,7 +512,7 @@ end
 """
     @deferred_fetch [functions...] block
 
-Identical to [`@fetch`](@ref), but `Future`s are not `fetch`ed until the **end** of the
+Identical to [`@fetch`](@ref), but [`ResponseFuture`](@ref)s are not `fetch`ed until the **end** of the
 block. This is more efficient, but only works when there are no data dependencies in the
 block.
 
@@ -539,7 +539,7 @@ end
 """
     @deferred_fetchval [functions...] block
 
-Identical to [`@deferred_fetch`](@ref), but `Future`s have [`fetchval`](@ref) called on
+Identical to [`@deferred_fetch`](@ref), but [`ResponseFuture`](@ref)s have [`fetchval`](@ref) called on
 them instead of `fetch`.
 """
 macro deferred_fetchval(exs...)
@@ -574,7 +574,7 @@ function wrapfn!(ex::Expr, fns::Tuple, with::Symbol)
     return ex
 end
 
-# Defer fetching a Future until the end of a block.
+# Defer fetching a ResponseFuture until the end of a block.
 deferfn!(ex, ::Tuple) = (esc(ex), Pair{Symbol, Symbol}[])
 function deferfn!(ex::Expr, fns::Tuple)
     renames = Pair{Symbol, Symbol}[]

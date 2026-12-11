@@ -1,5 +1,6 @@
 export fetchval,
-    DiscordError
+    DiscordError,
+    ResponseFuture
 
 """
 An error response from the Discord REST API, stored in the `exception` field of a
@@ -146,8 +147,8 @@ const EVENTS_FIRED = Dict(
 
 """
 A wrapper around a response from the REST API. Every function which wraps a Discord REST
-API endpoint returns a `Future` which will contain a value of this type. To retrieve the
-`Response` from the `Future`, use `fetch`. See also: [`fetchval`](@ref).
+API endpoint returns a [`ResponseFuture`](@ref) which will contain a value of this type. To
+retrieve the `Response`, use `fetch`. See also: [`fetchval`](@ref).
 
 ## Fields
 - `val::Nullable{T}`: The object contained in the HTTP response. For example, for a
@@ -159,7 +160,7 @@ API endpoint returns a `Future` which will contain a value of this type. To retr
   responses from Discord, this is a [`DiscordError`](@ref).
 
 ## Examples
-Multiple API calls which immediately return `Future`s and can be awaited:
+Multiple API calls which immediately return [`ResponseFuture`](@ref)s and can be awaited:
 ```julia
 futures = map(i -> create_message(c, channel_id; content=string(i)), 1:10);
 other_work_here()
@@ -211,7 +212,7 @@ function Response{T}(
     unwrap::Nullable{Symbol}=nothing,
     kwargs...
 ) where T
-    f = Future()
+    f = ResponseFuture{T}()
     # Prepared now, so that errors such as a missing file are thrown to the caller.
     args = request_args(c, method, endpoint; headers=headers, body=body, kwargs...)
     # Read now: the cache can be disabled for a block of calls (see disable_cache!).
@@ -256,10 +257,11 @@ function Response{T}(
                 if use_cache && r.ok && r.val !== nothing && should_put(c, method, endpoint)
                     # Cache the value, and also replace any missing data
                     # in the response with data from the cache.
-                    r = @set r.val = put!(c.state, r.val; kws...)
+                    val = put!(c.state, r.val; kws...)
+                    r = Response{T}(val, r.ok, r.http_response, r.exception)
                 end
 
-                # Store the successful Response to the Future.
+                # Store the successful Response.
                 put!(f, r)
             catch e
                 kws = logkws(c; conn=undef, exception=(e, catch_backtrace()))
@@ -318,14 +320,37 @@ Base.eltype(::Response{T}) where T = T
 Base.eltype(::Type{Response{T}}) where T = T
 
 """
-    fetchval(f::Future{Response{T}}) -> Nullable{T}
+    ResponseFuture{T}
+
+The result of a REST API call, which arrives later: every endpoint function returns one right
+away. `fetch` waits for the [`Response{T}`](@ref Response) and returns it, and
+[`fetchval`](@ref) returns its value. `wait` waits without returning anything, and `isready`
+tells whether the response has arrived. A `ResponseFuture` can be fetched any number of
+times.
+"""
+struct ResponseFuture{T}
+    ch::Channel{Response{T}}
+end
+ResponseFuture{T}() where T = ResponseFuture{T}(Channel{Response{T}}(1))
+
+Base.put!(f::ResponseFuture{T}, r::Response{T}) where T = (put!(f.ch, r); f)
+Base.fetch(f::ResponseFuture) = fetch(f.ch)
+Base.wait(f::ResponseFuture) = (wait(f.ch); nothing)
+Base.isready(f::ResponseFuture) = isready(f.ch)
+Base.eltype(::Type{ResponseFuture{T}}) where T = Response{T}
+function Base.show(io::IO, f::ResponseFuture{T}) where T
+    print(io, "ResponseFuture{", T, "}(", isready(f) ? "ready" : "pending", ")")
+end
+
+"""
+    fetchval(f::ResponseFuture{T}) -> Nullable{T}
 
 Shortcut for `fetch(f).val`: Fetch a [`Response`](@ref) and return its value. Note that
 there are no guarantees about the response's success and the value being returned, and it
 discards context that can be useful for debugging, such as HTTP responses and caught
 exceptions.
 """
-fetchval(f::Future) = fetch(f).val
+fetchval(f::ResponseFuture) = fetch(f).val
 
 # Send dates as ISO 8601 timestamps in UTC, in nested values too.
 lowerdates(x) = x
@@ -429,8 +454,7 @@ end
 #
 #     @endpoint T METHOD name(args...) "/path/with/$args" [unwrap=:key]
 #
-# The function is `name(c::Client, args...; kwargs...)` and returns a `Future` of a
-# `Response{T}`. Arguments without a type are `Integer`s (IDs). Keywords are the JSON body for
+# The function is `name(c::Client, args...; kwargs...)` and returns a `ResponseFuture{T}`. Arguments without a type are `Integer`s (IDs). Keywords are the JSON body for
 # POST, PUT and PATCH, and query parameters for GET and DELETE; `reason` is always the audit
 # log reason.
 macro endpoint(T, method, call, path, opts...)

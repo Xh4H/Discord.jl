@@ -117,13 +117,14 @@ More details [here](https://discord.com/developers/docs/resources/guild#modify-g
 @endpoint Member PATCH modify_guild_member(guild, user) "/guilds/$guild/members/$user"
 
 """
-    modify_current_user_nick(c::Client, guild::Integer; kwargs...) -> String
+    modify_current_user_nick(c::Client, guild::Integer; nick, reason=nothing) -> Member
 
-Modify the [`Client`](@ref) user's nickname in a [`Guild`](@ref). Deprecated by Discord: use
-[`modify_current_member`](@ref).
-More details [here](https://discord.com/developers/docs/resources/guild#modify-current-user-nick).
+Modify the [`Client`](@ref) user's nickname in a [`Guild`](@ref). Discord deprecated its own
+endpoint for this, so this is [`modify_current_member`](@ref) with only a nickname.
 """
-@endpoint String PATCH modify_current_user_nick(guild) "/guilds/$guild/members/@me/nick"
+function modify_current_user_nick(c::Client, guild::Integer; nick, kwargs...)
+    return modify_current_member(c, guild; nick=nick, kwargs...)
+end
 
 """
     add_guild_member_role(c::Client, guild::Integer, user::Integer, role::Integer)

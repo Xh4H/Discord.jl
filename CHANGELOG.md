@@ -108,6 +108,13 @@ no longer exists, and neither do many of its endpoints, fields and events.
 
 **REST**
 
+- Endpoint functions return a `ResponseFuture{T}` instead of a `Distributed.Future`: `fetch`,
+  `fetchval`, `wait` and `isready` work as before, and the type says what the response holds.
+- `modify_current_user_nick` uses Discord's current endpoint (`modify_current_member`) and
+  returns a `Member`.
+- `delete(c, messages::Vector{Message})` throws an `ArgumentError` for an empty vector or
+  messages from several channels, and deletes a single message with `delete_message` (bulk
+  delete needs at least 2).
 - Removed endpoints that Discord removed: `create_guild`, `delete_guild`,
   `create_guild_integration`, `modify_guild_integration` and `sync_guild_integration`, and
   the CRUD methods using them (`create(c, Guild)`, `delete(c, ::Guild)`, and `create` and

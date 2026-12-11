@@ -17,4 +17,11 @@ delete(c::Client, m::Message; pinned::Bool=false, kwargs...) = if pinned
     else
         delete_message(c, m.channel_id, m.id; kwargs...)
     end
-delete(c::Client, ms::Vector{Message}; kwargs...) = bulk_delete_messages(c, ms[1].channel_id; messages = map(m -> m.id, ms), kwargs...)
+# Several messages of one channel: Discord's bulk delete takes 2 to 100 messages.
+function delete(c::Client, ms::Vector{Message}; kwargs...)
+    isempty(ms) && throw(ArgumentError("No messages to delete"))
+    ch = first(ms).channel_id
+    all(m -> m.channel_id == ch, ms) || throw(ArgumentError("Messages must be in one channel"))
+    length(ms) == 1 && return delete_message(c, ch, only(ms).id; kwargs...)
+    return bulk_delete_messages(c, ch; messages=map(m -> m.id, ms), kwargs...)
+end

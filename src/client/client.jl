@@ -271,6 +271,10 @@ keyword, is run. Their signatures should match that of the handler.
 The `priority` keyword indicates the handler's priority relative to other handlers for the
 same event. Handlers with higher values execute before those with lower ones.
 
+Events are received in order, but each one is handled in its own task: while a handler
+waits (e.g. for a REST call), the handlers of later events can run. Use a lock if your
+handlers share state that must change in the order of the events.
+
 ### Handler Expiry
 Handlers can have multiple types of expiries. The `count` keyword sets the number of times
 a handler is run before expiring (events that fail the predicate don't count). The `timeout` keyword determines how long the handler

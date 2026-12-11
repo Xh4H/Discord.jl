@@ -437,3 +437,12 @@ on Julia 1.13.5 and 1.10.14; docs build (with doctests) clean; live suite passes
 - [x] Re-run the live suite: **808/808** with `DISCORD_TEST_CHANNEL` (pins included);
       **720/720** offline on Julia 1.13.5 and 1.10.14; docs build clean; `examples/rest.jl` and
       `examples/crud.jl` run live
+
+Follow-up (same day): `ResponseFuture{T}` (a one-slot `Channel`) replaces `Distributed.Future`
+for REST results; `modify_current_user_nick` goes through `modify_current_member`; CRUD
+`update(c, member, role, guild)` takes `reason`; `delete(c, ::Vector{Message})` checks its
+input; `add_handler!` documents that handlers of different events can interleave. Suite:
+**720/720** on 1.13.5 and 1.10.14, docs build clean.
+Still open, on purpose: merging routes that share a rate limit bucket; deprecating
+`compile=true` (it runs handlers on mock events) and the `mock` machinery behind it.
+

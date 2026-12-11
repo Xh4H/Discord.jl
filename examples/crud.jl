@@ -11,7 +11,7 @@ function main()
     c = Client(ENV["DISCORD_TOKEN"])
     channel_id = parse(Snowflake, ENV["DISCORD_CHANNEL_ID"])
 
-    # Send a request: this returns a Future right away.
+    # Send a request: this returns a ResponseFuture right away.
     future = retrieve(c, DiscordChannel, channel_id)
     # Then await it, for a Response.
     resp = fetch(future)
@@ -40,13 +40,13 @@ function main()
     @fetch retrieve begin  # Here we're only wrapping calls to retrieve in fetch.
         resp = retrieve(c, DiscordChannel, channel_id)  # We don't have to call fetch.
         println("Response success: $(resp.ok)")
-        future = create(c, Message, resp.val; content="Hello")  # Still returns a Future.
+        future = create(c, Message, resp.val; content="Hello")  # Still returns a ResponseFuture.
     end
     fetch(delete(c, fetchval(future)))
     @fetchval create update begin  # Wrapping calls to both create and update.
         message = create(c, Message, channel; content="Hello again")  # We get the message.
         message = update(c, message; content="Goodbye again")
-        future = delete(c, message)  # Still returns a Future.
+        future = delete(c, message)  # Still returns a ResponseFuture.
     end
     fetch(future)
     # If we don't specify any functions to wrap, they all get wrapped.

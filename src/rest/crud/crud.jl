@@ -4,7 +4,7 @@ export create,
     delete
 
 """
-    create(c::Client, ::Type{T}, args...; kwargs...) -> Future{Response}
+    create(c::Client, ::Type{T}, args...; kwargs...) -> ResponseFuture
 
 Create, add, send, etc.
 
@@ -25,7 +25,7 @@ create(c, Ban, guild, member; reason="baz")
 create() = ()
 
 """
-    retrieve(c::Client, ::Type{T}, args...; kwargs...) -> Future{Response}
+    retrieve(c::Client, ::Type{T}, args...; kwargs...) -> ResponseFuture
 
 Retrieve, get, list, etc.
 
@@ -46,7 +46,7 @@ retrieve(c, Invite, "abcdef")
 retrieve() = ()
 
 """
-    update(c::Client, x::T, args...; kwargs...) -> Future{Response}
+    update(c::Client, x::T, args...; kwargs...) -> ResponseFuture
 
 Update, edit, modify, etc.
 
@@ -67,7 +67,7 @@ update(c, role, guild; permissions=8)
 update() = ()
 
 """
-    delete(c::Client, x::T, args...) -> Future{Response}
+    delete(c::Client, x::T, args...) -> ResponseFuture
 
 Delete, remove, discard, etc.
 

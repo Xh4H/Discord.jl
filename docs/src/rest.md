@@ -8,6 +8,7 @@ CurrentModule = Discord
 
 ```@docs
 Response
+ResponseFuture
 DiscordError
 fetchval
 data_uri
@@ -63,7 +64,7 @@ The full list of types available to be manipulated is:
 
 Functions which wrap REST API endpoints are named and sorted according to the [Discord API documentation](https://discord.com/developers/docs/reference).
 When a function accepts keyword arguments, the docstring will include a link to the Discord documentation which indicates the expected keys and values.
-Remember that the return types annotated below are not the actual return types, but the types of [`Response`](@ref) that the returned `Future`s will yield.
+Remember that the return types annotated below are not the actual return types, but the types of [`Response`](@ref) that the returned [`ResponseFuture`](@ref)s will yield.
 
 All endpoints share a few conventions:
 
