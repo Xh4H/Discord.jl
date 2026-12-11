@@ -5,4 +5,4 @@ export list_voice_regions
 
 Get a list of the [`VoiceRegion`](@ref)s that can be used when creating [`Guild`](@ref)s.
 """
-list_voice_regions(c::Client) = Response{Vector{VoiceRegion}}(c, :GET, "/voice/regions")
+@endpoint Vector{VoiceRegion} GET list_voice_regions() "/voice/regions"

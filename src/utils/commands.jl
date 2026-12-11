@@ -20,14 +20,13 @@ struct Command <: AbstractHandler{MessageCreate}
         h::Handler{MessageCreate},
         name::Symbol,
         help::AbstractString,
-        cooldown::Nullable{Period},
+        cooldowns::Nullable{TTL{Snowflake, Nothing}},
         fb_parsers::Function,
         fb_allowed::Function,
         fb_permissions::Function,
         fb_cooldown::Function,
     )
-        cds = cooldown === nothing ? nothing : TTL{Snowflake, Nothing}(cooldown)
-        return new(h, name, help, cds, fb_parsers, fb_allowed, fb_permissions, fb_cooldown)
+        return new(h, name, help, cooldowns, fb_parsers, fb_allowed, fb_permissions, fb_cooldown)
     end
 end
 
@@ -39,7 +38,7 @@ function Command(;
     separator::StringOrChar=' ',
     pattern::Regex=defaultpattern(name, length(parsers), separator),
     allowed::Vector{<:Integer}=Snowflake[],
-    permissions::Integer=PERM_NONE,
+    permissions::Union{Integer, Permission}=PERM_NONE,
     cooldown::Nullable{Period}=nothing,
     fallback_parsers::Function=donothing,
     fallback_allowed::Function=donothing,
@@ -49,6 +48,7 @@ function Command(;
     remaining::Nullable{Int}=nothing,
     timeout::Nullable{Period}=nothing,
 )
+    permissions = Permissions(permissions)
     fbs = [fallback_parsers, fallback_allowed, fallback_permissions, fallback_cooldown]
     if any(f -> !hasmethod(f, (Client, Message)), fbs)
         throw(ArgumentError("Fallback handlers must accept (::Client, Message)"))
@@ -62,6 +62,8 @@ function Command(;
     elseif count(p -> p isa Splat, parsers) > 1
         throw(ArgumentError("Only one Splat parser can be used at a time"))
     end
+
+    cooldowns = cooldown === nothing ? nothing : TTL{Snowflake, Nothing}(cooldown)
 
     function predicate(c::Client, e::MessageCreate)
         # Exclude webhooks and empty messages.
@@ -88,47 +90,40 @@ function Command(;
             return FB_PARSERS
         end
 
+        # The author as a guild member, if a check needs it: from the message (guild
+        # messages carry a partial member), or else from the cache or the API.
+        member = if isempty(allowed) && permissions == PERM_NONE
+            nothing
+        else
+            author_member(c, e.message)
+        end
+
         # Check authorization.
         if !isempty(allowed)
             ids = ismissing(author) ? Snowflake[] : [author.id]
-            if ismissing(e.message.member)
-                # TODO: Should we be making potential REST calls here (also in perm check)?
-                # It's very likely that everything is cached but that's not a given.
-                if !ismissing(e.message.guild_id)
-                    guild = fetch(retrieve(c, Guild, e.message.guild_id))
-                    if guild.ok
-                        member = fetch(retrieve(c, Member, guild.val, author))
-                        member.ok && append!(ids, member.val.roles)
-                    end
-                end
-            else
-                append!(ids, e.message.member.roles)
-            end
-
+            member === nothing || append!(ids, member.roles)
             # We do run the fallback for lack of permissions.
-            any(id -> id in allowed, ids) || return FB_ALLOWED
+            any(in(allowed), ids) || return FB_ALLOWED
         end
 
-        # Check permissions.
-        if !ismissing(author) && !ismissing(e.message.guild_id) && permissions != PERM_NONE
-            @deferred_fetch begin
-                guild = retrieve(c, Guild, e.message.guild_id)
-                channel = retrieve(c, DiscordChannel, e.message.channel_id)
+        # Check permissions. If they can't be computed, the command runs anyway.
+        if member !== nothing && permissions != PERM_NONE
+            guild = message_guild(c, e.message)
+            channel = fetch(get_channel(c, e.message.channel_id))
+            # Threads have no overwrites: their parent channel's apply.
+            if channel.ok && isthread(channel.val) && coalesce(channel.val.parent_id, nothing) !== nothing
+                channel = fetch(get_channel(c, channel.val.parent_id))
             end
-            if guild.ok && channel.ok
-                member = fetch(retrieve(c, Member, guild.val, author))
-                if member.ok
-                    user_perms = permissions_in(member.val, guild.val, channel.val)
-                    user_perms & permissions == permissions || return FB_PERMISSIONS
-                end
+            if guild !== nothing && channel.ok
+                user_perms = permissions_in(member, guild, channel.val)
+                user_perms & permissions == permissions || return FB_PERMISSIONS
             end
         end
 
         # Check cooldowns.
-        if !ismissing(author) && cooldown !== nothing
-            cmd = get(get(c.handlers, MessageCreate, Dict()), name, nothing)
-            cmd !== nothing && haskey(cmd.cooldowns, author.id) && return FB_COOLDOWN
-            cmd.cooldowns[author.id] = nothing  # Update the rate limiter.
+        if !ismissing(author) && cooldowns !== nothing
+            haskey(cooldowns, author.id) && return FB_COOLDOWN
+            cooldowns[author.id] = nothing  # Start the user's cooldown.
         end
 
         return true
@@ -150,7 +145,7 @@ function Command(;
             predicate, wrapped_handler, donothing,
             priority, remaining, timeout, nothing, false,
         ),
-        name, help, cooldown, wrapped_fb_parsers, wrapped_fb_allowed,
+        name, help, cooldowns, wrapped_fb_parsers, wrapped_fb_allowed,
         wrapped_fb_permissions, wrapped_fb_cooldown,
     )
 end
@@ -222,7 +217,7 @@ end
         separator::StringOrChar=' ',
         pattern::Regex=defaultpattern(name, length(parsers), separator),
         allowed::Vector{<:Integer}=Snowflake[],
-        permissions::Integer=PERM_NONE,
+        permissions::Union{Integer, Permission}=PERM_NONE,
         cooldown::Nullable{Period}=nothing,
         fallback_parsers::Function=donothing,
         fallback_allowed::Function=donothing,
@@ -231,8 +226,6 @@ end
         priority::Int=$DEFAULT_PRIORITY,
         count::Nullable{Int}=nothing,
         timeout::Nullable{Period}=nothing,
-        compile::Bool=false,
-        kwargs...,
     )
 
 Add a text command handler. `do` syntax is also accepted.
@@ -259,7 +252,8 @@ before being passed into the handler. For repeating arguments, see [`Splat`](@re
 ### Authorization + Required Permissions
 The `allowed` keyword specifies [`User`](@ref)s or [`Role`](@ref)s (by ID) that are allowed
 to use the command. The `permissions` keyword sets the minimum permissions that command
-callers must have.
+callers must have in the channel: a [`Permission`](@ref) such as `PERM_MANAGE_MESSAGES`, or
+several combined with `|`.
 
 ### Rate Limiting
 The `cooldown` keyword sets the rate at which a user can invoke the command. The default
@@ -306,7 +300,7 @@ function add_command!(
     separator::StringOrChar=' ',
     pattern::Regex=defaultpattern(name, length(parsers), separator),
     allowed::Vector{<:Integer}=Snowflake[],
-    permissions::Integer=PERM_NONE,
+    permissions::Union{Integer, Permission}=PERM_NONE,
     cooldown::Nullable{Period}=nothing,
     fallback_parsers::Function=donothing,
     fallback_allowed::Function=donothing,
@@ -318,27 +312,62 @@ function add_command!(
     compile::Bool=false,
     kwargs...,
 )
+    warn_message_content(c)
+    deprecated_compile(compile, kwargs, :add_command!)
     cmd = Command(;
         name=name, handler=handler, help=help, parsers=parsers, separator=separator,
         pattern=pattern, allowed=allowed, permissions=permissions,
-        fallback_parsers=fallback_parsers, cooldown=cooldown, priority=priority,
-        remaining=count, timeout=timeout,
+        cooldown=cooldown, priority=priority, remaining=count, timeout=timeout,
+        fallback_parsers=fallback_parsers, fallback_allowed=fallback_allowed,
+        fallback_permissions=fallback_permissions, fallback_cooldown=fallback_cooldown,
     )
-    puthandler!(c, cmd, name, compile; message=mock(Message; kwargs...))
+    puthandler!(c, cmd, name)
 end
 function add_command!(handler::Function, c::Client, name::Symbol; kwargs...)
     add_command!(c, name, handler; kwargs...)
 end
 
+# The author of a guild message as a member, with their user, or nothing.
+function author_member(c::Client, m::Message)
+    (ismissing(m.author) || ismissing(m.guild_id)) && return nothing
+    if !ismissing(m.member)
+        member = m.member
+        return @set member.user = m.author
+    end
+    r = fetch(get_guild_member(c, m.guild_id, m.author.id))
+    return r.ok ? r.val : nothing
+end
+
+# The guild of a message, from the cache (only its own fields are needed) or from the API.
+function message_guild(c::Client, m::Message)
+    g = get(c.state.guilds, m.guild_id, nothing)
+    g isa Guild && return g
+    r = fetch(get_guild(c, m.guild_id))
+    return r.ok ? r.val : nothing
+end
+
+# Commands read message content, which needs a privileged intent.
+function warn_message_content(c::Client)
+    if !has_intent(c, INTENT_MESSAGE_CONTENT)
+        @warn string(
+            "Commands need INTENT_MESSAGE_CONTENT to see the content of most messages. ",
+            "Enable it in the Developer Portal and pass it to the Client, e.g. ",
+            "Client(token; intents=INTENTS_DEFAULT | INTENT_MESSAGE_CONTENT)",
+        ) maxlog=1
+    end
+end
+
 """
-    add_command!(c::Client, m::Module; compile::Bool=false; kwargs...)
+    add_command!(c::Client, m::Module)
 
 Add all of the bot commands defined in a module. To set up commands to be included, see
 [`@command`](@ref).
 """
 function add_command!(c::Client, m::Module; compile::Bool=false, kwargs...)
+    warn_message_content(c)
+    deprecated_compile(compile, kwargs, :add_command!)
     for cmd in filter(cmd -> cmd isa Command, map(n -> getfield(m, n), names(m; all=true)))
-        puthandler!(c, cmd, cmd.name, compile; kwargs...)
+        puthandler!(c, cmd, cmd.name)
     end
 end
 
@@ -377,8 +406,7 @@ function add_help!(
     nocmd::AbstractString="Command not found",
 )
     function handler(c::Client, m::Message, names::String...)
-        names = strip.(names)
-        sort!(collect(names))
+        names = sort!(collect(strip.(names)))
         len = maximum(length, names)
         handlers = get(c.handlers, MessageCreate, Dict())
         io = IOBuffer()
@@ -405,7 +433,6 @@ function add_help!(
     add_command!(
         c, :help, handler;
         parsers=[Splat(separator)], pattern=pattern, help=help, priority=typemax(Int),
-        compile=true, content=prefix(c) * "help",
     )
 end
 
@@ -421,7 +448,7 @@ set_prefix!(c::Client, prefix::AbstractString, guild::Integer) = c.p_guilds[guil
 set_prefix!(c::Client, prefix::AbstractString, g::Guild) = set_prefix!(c, prefix, g.id)
 set_prefix!(c::Client, prefix::AbstractChar) = set_prefix!(c, string(prefix))
 function set_prefix!(c::Client, prefix::AbstractChar, guild::Union{Guild, Integer})
-    set_prefix!(c, string(prefix, guild))
+    set_prefix!(c, string(prefix), guild)
 end
 
 # Get the command prefix.
@@ -452,6 +479,12 @@ function parsecap(p::Type, s::AbstractString)
 end
 
 # Generate a bot command's default pattern.
+# The name must be followed by a space or the end of the message: `!echoes` isn't `!echo`.
 function defaultpattern(name::Symbol, n::Int, separator::StringOrChar)
-    return n == 0 ? Regex("^$name") : Regex("^$name " * join(repeat(["(.*)"], n), separator))
+    n == 0 && return Regex("^$(regex_escape(name))(?=\\s|\$)")
+    args = join(repeat(["(.*)"], n), regex_escape(separator))
+    return Regex("^$(regex_escape(name)) $args")
 end
+
+# Escape the special characters of a regular expression.
+regex_escape(s) = replace(string(s), r"[\\^$.|?*+()\[\]{}]" => s"\\\0")

@@ -1,0 +1,18 @@
+{
+ "type": 5,
+ "data": {
+  "custom_id": "secret_note_modal",
+  "components": [
+   {
+    "id": 1,
+    "type": 18,
+    "component": {
+     "custom_id": "like_checkbox",
+     "id": 2,
+     "type": 23,
+     "value": true
+    }
+   }
+  ]
+ }
+}

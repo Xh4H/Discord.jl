@@ -5,13 +5,13 @@ export get_invite,
     get_invite(c::Client, invite::AbstractString; kwargs...} -> Invite
 
 Get an [`Invite`](@ref) to a [`Guild`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/invite#get-invite).
+More details [here](https://discord.com/developers/docs/resources/invite#get-invite).
 """
-get_invite(c::Client, invite::AbstractString; kwargs...) = Response{Invite}(c, :GET, "/invites/$invite"; kwargs...)
+@endpoint Invite GET get_invite(invite::AbstractString) "/invites/$invite"
 
 """
     delete_invite(c::Client, invite::AbstractString) -> Invite
 
 Delete an [`Invite`](@ref) to a [`Guild`](@ref).
 """
-delete_invite(c::Client, invite::AbstractString) = Response{Invite}(c, :DELETE, "/invites/$invite")
+@endpoint Invite DELETE delete_invite(invite::AbstractString) "/invites/$invite"

@@ -1,0 +1,22 @@
+{
+ "type": 5,
+ "data": {
+  "custom_id": "day_selection_modal",
+  "components": [
+   {
+    "id": 1,
+    "type": 18,
+    "component": {
+     "custom_id": "event_checkbox",
+     "id": 2,
+     "type": 22,
+     "values": [
+      "march-5",
+      "march-10",
+      "march-4"
+     ]
+    }
+   }
+  ]
+ }
+}

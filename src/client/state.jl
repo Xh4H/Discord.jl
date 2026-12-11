@@ -63,7 +63,7 @@ end
 Store(::CacheForever, V::Type) = Store(Dict{Snowflake, V}(), CacheForever())
 Store(::CacheNever, V::Type) = Store(Dict{Snowflake, V}(), CacheNever())
 Store(s::CacheTTL, V::Type) = Store(TTL{Snowflake, V}(s.ttl), s)
-Store(s::CacheLRU, V::Type) = Store(LRU{Snowflake, V}(s.size), s)
+Store(s::CacheLRU, V::Type) = Store(LRU{Snowflake, V}(; maxsize=s.size), s)
 Store(s::CacheFilter, V::Type) = Store(Dict{Snowflake, V}(), s)
 
 Base.eltype(s::Store) = eltype(s.data)
@@ -79,7 +79,7 @@ Base.iterate(s::Store, i) = iterate(s.data, i)
 Base.touch(s::Store, k) = nothing
 Base.delete!(s::Store, key) = (delete!(s.data, key); s)
 Base.empty!(s::Store) = (empty!(s.data); s)
-Base.filter!(f, s::Store) = (filter!(s.data); s)
+Base.filter!(f, s::Store) = (filter!(f, s.data); s)
 Base.setindex!(s::Store, value, key) = (setindex!(s.data, value, key); s)
 
 Base.touch(s::Store{<:AbstractDict, CacheTTL}, key) = touch(s.data, key)
@@ -87,8 +87,8 @@ Base.setindex!(s::Store{<:AbstractDict, CacheNever}, value, key) = s
 function Base.setindex!(s::Store{<:AbstractDict, CacheFilter}, value, key)
     try
         s.strat.f(value) === true && setindex!(s.data, value, key)
-    catch
-        # TODO: Log this?
+    catch e
+        @warn "Cache filter function threw an exception" exception=(e, catch_backtrace())
     end
     return s
 end
@@ -97,7 +97,7 @@ end
 mutable struct State
     v::Int                                 # Discord API version.
     session_id::String                     # Gateway session ID.
-    _trace::Vector{String}                 # Servers (not guilds) connected to.
+    resume_gateway_url::Nullable{String}   # Gateway URL for resuming the session.
     user::Nullable{User}                   # Bot user.
     guilds::Store                          # Guild ID -> guild.
     channels::Store                        # Channel ID -> channel.
@@ -105,7 +105,7 @@ mutable struct State
     messages::Store                        # Message ID -> message.
     presences::Dict{Snowflake, Store}      # Guild ID -> user ID -> presence.
     members::Dict{Snowflake, Store}        # Guild ID -> member ID -> member.
-    sem::Base.Semaphore                    # Internal mutex.
+    lock::ReentrantLock                    # Guards message reactions.
     strats::Dict{DataType, CacheStrategy}  # Caching strategies per type.
 end
 
@@ -113,7 +113,7 @@ function State(strats::Dict{DataType, <:CacheStrategy})
     return State(
         0,        # v
         "",       # session_id
-        [],       # _trace
+        nothing,  # resume_gateway_url
         nothing,  # user
         Store(strats[Guild], AbstractGuild),            # guilds
         Store(strats[DiscordChannel], DiscordChannel),  # channels
@@ -121,7 +121,7 @@ function State(strats::Dict{DataType, <:CacheStrategy})
         Store(strats[Message], Message),                # messages
         Dict(),              # presences
         Dict(),              # members
-        Base.Semaphore(1),   # sem
+        ReentrantLock(),     # lock
         strats,              # strats
     )
 end
@@ -208,6 +208,10 @@ Base.put!(s::State, val; kwargs...) = val
 Base.put!(s::State, g::UnavailableGuild; kwargs...) = insert_or_update!(s.guilds, g)
 Base.put!(s::State, ms::Vector{Member}; kwargs...) = map(m -> put!(s, m; kwargs...), ms)
 Base.put!(s::State, u::User; kwargs...) = insert_or_update!(s.users, u)
+function Base.put!(s::State, l::ThreadList; kwargs...)
+    put!(s, l.threads; kwargs...)
+    return l
+end
 
 function Base.put!(s::State, m::Message; kwargs...)
     if ismissing(m.guild_id) && haskey(s.channels, m.channel_id)
@@ -221,26 +225,40 @@ function Base.put!(s::State, m::Message; kwargs...)
     return m
 end
 
+# put! returns the guild with everything cached about it (all its members, for instance),
+# which takes time for a big guild. cache! only stores it.
 function Base.put!(s::State, g::Guild; kwargs...)
+    cache!(s, g; kwargs...)
+    return get(s, Guild; guild=g.id)
+end
+
+function cache!(s::State, g::Guild; kwargs...)
     # Replace members and presences with IDs that can be looked up later.
+    # GUILD_UPDATE has no members or channels: keep the ones already cached.
+    old = get(s.guilds, g.id, nothing)
+    cached(f) = old isa Guild ? coalesce(getfield(old, f), Set{Snowflake}()) : Set{Snowflake}()
     ms = coalesce(g.members, Member[])
     ps = coalesce(g.presences, Presence[])
-    users = map(m -> m.user.id, Iterators.filter(m -> m.user !== nothing, ms))
-    unique!(append!(users, map(p -> p.user.id, ps)))
+    users = Set{Snowflake}(m.user.id for m in ms if !ismissing(m.user))
+    foreach(p -> push!(users, p.user.id), ps)
     g = @set g.members = missing
     g = @set g.presences = missing
-    g = @set g.djl_users = Set(users)
+    # A guild's members arrive in parts (GUILD_CREATE, chunks, joins), so add to them.
+    g = @set g.djl_users = union!(users, cached(:djl_users))
     chs = coalesce(g.channels, DiscordChannel[])
-    channels = map(ch -> ch.id, chs)
-    g = @set g.djl_channels = Set(channels)
+    # GUILD_CREATE lists every channel.
+    g = @set g.djl_channels = ismissing(g.channels) ? cached(:djl_channels) : Set(ch.id for ch in chs)
     g = @set g.channels = missing
+    # Active threads are stored with the channels, but not listed in the guild's channels.
+    threads = coalesce(g.threads, DiscordChannel[])
+    g = @set g.threads = missing
 
     insert_or_update!(s.guilds, g)
     put!(s, chs; kwargs..., guild=g.id)
+    put!(s, threads; kwargs..., guild=g.id)
     foreach(m -> put!(s, m; kwargs..., guild=g.id), ms)
     foreach(p -> put!(s, p; kwargs..., guild=g.id), ps)
-
-    return get(s, Guild; guild=g.id)
+    return
 end
 
 function Base.put!(s::State, ms::Vector{Message}; kwargs...)
@@ -253,7 +271,9 @@ function Base.put!(s::State, ch::DiscordChannel; kwargs...)
     end
 
     foreach(u -> put!(s, u; kwargs...), coalesce(ch.recipients, User[]))
-    haskey(s.guilds, ch.guild_id) && push!(s.guilds[ch.guild_id].djl_channels, ch.id)
+    if !isthread(ch) && haskey(s.guilds, ch.guild_id) && s.guilds[ch.guild_id] isa Guild
+        push!(s.guilds[ch.guild_id].djl_channels, ch.id)
+    end
 
     return insert_or_update!(s.channels, ch)
 end
@@ -328,15 +348,15 @@ function Base.put!(s::State, e::Emoji; kwargs...)
     user = kwargs[:user]
     haskey(s.messages, message) || return e
 
-    withsem(s.sem) do
+    lock(s.lock) do
         m = s.messages[message]
-        isclient = !ismissing(s.user) && s.user.id == user
+        isclient = s.user !== nothing && s.user.id == user
         if ismissing(m.reactions)
-            s.messages[message] = @set m.reactions = [Reaction(1, isclient, e)]
+            s.messages[message] = @set m.reactions = [Reaction(; count=1, me=isclient, emoji=e)]
         else
-            idx = findfirst(r -> r.emoji.name == e.name, m.reactions)
+            idx = findfirst(r -> sameemoji(r.emoji, e), m.reactions)
             if idx === nothing
-                push!(m.reactions, Reaction(1, isclient, e))
+                push!(m.reactions, Reaction(; count=1, me=isclient, emoji=e))
             else
                 r = m.reactions[idx]
                 r = @set r.count += 1
@@ -349,6 +369,9 @@ function Base.put!(s::State, e::Emoji; kwargs...)
 
     return e
 end
+
+# Whether two emojis are the same: custom emojis by ID, Unicode emojis by name.
+sameemoji(a::Emoji, b::Emoji) = isunicode(a) ? isunicode(b) && a.name == b.name : a.id == b.id
 
 # Insert or update a value in the cache.
 insert_or_update!(d, k, v; kwargs...) = d[k] = haskey(d, k) ? merge(d[k], v) : v

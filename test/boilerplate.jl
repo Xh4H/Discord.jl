@@ -77,7 +77,8 @@ using Discord: Foo, Bar
     end
 
     @testset "@lower" begin
-        kwargs[:b] = kwargs[:h][:b] = round(Int, datetime2unix(f.b))
+        # Timestamps are sent as ISO 8601 strings, in UTC.
+        kwargs[:b] = kwargs[:h][:b] = Dates.format(f.b, dateformat"yyyy-mm-ddTHH:MM:SS.sss") * "Z"
         kwargs[:c] = kwargs[:h][:c] = snowflake(f.c)
         lowered = JSON.lower(f)
         # The result is always a Dict{Symbol, Any}.

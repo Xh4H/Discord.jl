@@ -1,9 +1,9 @@
 export Resumed
 
 """
-Sent when a [`Client`](@ref) resumes its connection.
+Sent when a [`Client`](@ref) resumes its connection, after all missed events have been
+replayed.
 """
-struct Resumed <: AbstractEvent
-    _trace::Vector{String}
-end
-@boilerplate Resumed :constructors :docs :mock
+struct Resumed <: AbstractEvent end
+@boilerplate Resumed :mock
+Resumed(::Union{Nothing, AbstractDict}) = Resumed()

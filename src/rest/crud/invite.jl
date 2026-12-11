@@ -4,4 +4,4 @@ retrieve(c::Client, ::Type{Invite}, g::AbstractGuild) = get_guild_invites(c, g.i
 retrieve(c::Client, ::Type{Invite}, ch::DiscordChannel) = get_channel_invites(c, ch.id)
 retrieve(c::Client, ::Type{Invite}, invite::AbstractString; kwargs...) = get_invite(c, invite; kwargs...)
 
-delete(c::Client, i::Invite) = delete_invite(c, i.code)
+delete(c::Client, i::Invite; kwargs...) = delete_invite(c, i.code; kwargs...)

@@ -6,12 +6,13 @@ CurrentModule = Discord
 
 Note that `Snowflake === UInt64`.
 `Union`s with `Nothing` indicate that a field is nullable, whereas `Union`s with `Missing` indicate that a field is optional.
-More details [here](https://discordapp.com/developers/docs/reference#nullable-and-optional-resource-fields).
+More details [here](https://discord.com/developers/docs/reference#nullable-and-optional-resource-fields).
 
 ```@docs
 AbstractEvent
 FallbackEvent
 UnknownEvent
+RateLimited
 ```
 
 ## Channels
@@ -23,6 +24,17 @@ ChannelDelete
 ChannelPinsUpdate
 ```
 
+## Threads
+
+```@docs
+ThreadCreate
+ThreadUpdate
+ThreadDelete
+ThreadListSync
+ThreadMemberUpdate
+ThreadMembersUpdate
+```
+
 ## Guilds
 
 ```@docs
@@ -32,6 +44,7 @@ GuildDelete
 GuildBanAdd
 GuildBanRemove
 GuildEmojisUpdate
+GuildStickersUpdate
 GuildIntegrationsUpdate
 GuildMemberAdd
 GuildMemberRemove
@@ -40,6 +53,31 @@ GuildMembersChunk
 GuildRoleCreate
 GuildRoleUpdate
 GuildRoleDelete
+GuildAuditLogEntryCreate
+GuildScheduledEventCreate
+GuildScheduledEventUpdate
+GuildScheduledEventDelete
+GuildScheduledEventUserAdd
+GuildScheduledEventUserRemove
+GuildSoundboardSoundCreate
+GuildSoundboardSoundUpdate
+GuildSoundboardSoundDelete
+GuildSoundboardSoundsUpdate
+SoundboardSounds
+IntegrationCreate
+IntegrationUpdate
+IntegrationDelete
+InviteCreate
+InviteDelete
+```
+
+## Auto Moderation
+
+```@docs
+AutoModerationRuleCreate
+AutoModerationRuleUpdate
+AutoModerationRuleDelete
+AutoModerationActionExecution
 ```
 
 ## Messages
@@ -52,6 +90,9 @@ MessageDeleteBulk
 MessageReactionAdd
 MessageReactionRemove
 MessageReactionRemoveAll
+MessageReactionRemoveEmoji
+MessagePollVoteAdd
+MessagePollVoteRemove
 ```
 
 ## Presence
@@ -67,12 +108,39 @@ UserUpdate
 ```@docs
 VoiceStateUpdate
 VoiceServerUpdate
+VoiceChannelEffectSend
+VoiceChannelEffectAnimationType
+VoiceChannelStatusUpdate
+VoiceChannelStartTimeUpdate
+ChannelInfo
+ChannelInfoChannel
+StageInstanceCreate
+StageInstanceUpdate
+StageInstanceDelete
 ```
 
 ## Webhooks
 
 ```@docs
 WebhooksUpdate
+```
+
+## Interactions
+
+```@docs
+InteractionCreate
+ApplicationCommandPermissionsUpdate
+```
+
+## Monetization
+
+```@docs
+EntitlementCreate
+EntitlementUpdate
+EntitlementDelete
+SubscriptionCreate
+SubscriptionUpdate
+SubscriptionDelete
 ```
 
 ## Connecting

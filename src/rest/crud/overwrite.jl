@@ -3,4 +3,4 @@ create(c::Client, ::Type{Overwrite}, ch::DiscordChannel, u::User; kwargs...) = e
 
 update(c::Client, o::Overwrite, ch::DiscordChannel; kwargs...) = edit_channel_permissions(c, ch.id, o.id; kwargs..., type = o.type)
 
-delete(c::Client, o::Overwrite, ch::DiscordChannel) = delete_channel_permission(c, ch.id, o.id)
+delete(c::Client, o::Overwrite, ch::DiscordChannel; kwargs...) = delete_channel_permission(c, ch.id, o.id; kwargs...)

@@ -1,4 +1,10 @@
-# Fair warning: This program lets you execute arbitrary code on your computer.
+# Evaluate Julia code sent in a message by one user: "!eval" and a code block.
+# Fair warning: This program lets that user execute arbitrary code on your computer.
+#
+#   DISCORD_TOKEN=... DISCORD_USER_ID=... julia --project examples/eval.jl
+#
+# Text commands need the privileged MESSAGE_CONTENT intent: enable "Message Content Intent"
+# in the Bot tab of the Developer Portal.
 
 module Eval
 
@@ -41,7 +47,7 @@ function eval_codeblock(c::Client, msg::Message, code::Expr)
 end
 
 function main()
-    c = Client(ENV["DISCORD_TOKEN"]; prefix='!')
+    c = Client(ENV["DISCORD_TOKEN"]; prefix='!', intents=INTENTS_DEFAULT | INTENT_MESSAGE_CONTENT)
     add_command!(
         c, :eval, eval_codeblock;
         parsers=[parsecode], pattern=r"^eval ```(?:julia)?\n(.*)\n```",

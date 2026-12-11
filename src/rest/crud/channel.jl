@@ -6,4 +6,4 @@ retrieve(c::Client, ::Type{DiscordChannel}, g::AbstractGuild) = get_guild_channe
 
 update(c::Client, ch::DiscordChannel; kwargs...) = modify_channel(c, ch.id; kwargs...)
 
-delete(c::Client, ch::DiscordChannel) = delete_channel(c, ch.id)
+delete(c::Client, ch::DiscordChannel; kwargs...) = delete_channel(c, ch.id; kwargs...)

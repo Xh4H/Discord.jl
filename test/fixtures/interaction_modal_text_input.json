@@ -1,0 +1,18 @@
+{
+ "type": 5,
+ "data": {
+  "custom_id": "game_feedback_modal",
+  "components": [
+   {
+    "type": 18,
+    "id": 1,
+    "component": {
+     "type": 4,
+     "id": 2,
+     "custom_id": "game_feedback",
+     "value": "The recent changes to acceleration feel much better, but shadows still need help"
+    }
+   }
+  ]
+ }
+}

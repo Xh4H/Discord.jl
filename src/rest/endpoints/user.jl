@@ -10,42 +10,42 @@ export get_current_user,
 
 Get the [`Client`](@ref) [`User`](@ref).
 """
-get_current_user(c::Client) = Response{User}(c, :GET, "/users/@me")
+@endpoint User GET get_current_user() "/users/@me"
 
 """
     get_user(c::Client, user::Integer) -> User
 
 Get a [`User`](@ref).
 """
-get_user(c::Client, user::Integer) = Response{User}(c, :GET, "/users/$user")
+@endpoint User GET get_user(user) "/users/$user"
 
 """
     modify_current_user(c::Client; kwargs...) -> User
 
 Modify the [`Client`](@ref) [`User`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/user#modify-current-user).
+More details [here](https://discord.com/developers/docs/resources/user#modify-current-user).
 """
-modify_current_user(c::Client; kwargs...) = Response{User}(c, :PATCH, "/users/@me"; body = kwargs)
+@endpoint User PATCH modify_current_user() "/users/@me"
 
 """
     get_user_guilds(c::Client; kwargs...) -> Vector{Guild}
 
 Get a list of [`Guild`](@ref)s the [`Client`](@ref) [`User`](@ref) is a member of.
-More details [here](https://discordapp.com/developers/docs/resources/user#get-current-user-guilds).
+More details [here](https://discord.com/developers/docs/resources/user#get-current-user-guilds).
 """
-get_current_user_guilds(c::Client; kwargs...) = Response{Vector{Guild}}(c, :GET, "/users/@me/guilds"; kwargs...)
+@endpoint Vector{Guild} GET get_current_user_guilds() "/users/@me/guilds"
 
 """
     leave_guild(c::Client, guild::Integer)
 
 Leave a [`Guild`](@ref).
 """
-leave_guild(c::Client, guild::Integer) = Response(c, :DELETE, "/users/@me/guilds/$guild")
+@endpoint Nothing DELETE leave_guild(guild) "/users/@me/guilds/$guild"
 
 """
     create_dm(c::Client; kwargs...) -> DiscordChannel
 
 Create a DM [`DiscordChannel`](@ref).
-More details [here](https://discordapp.com/developers/docs/resources/user#create-dm).
+More details [here](https://discord.com/developers/docs/resources/user#create-dm).
 """
-create_dm(c::Client; kwargs...) = Response{DiscordChannel}(c, :POST, "/users/@me/channels"; body = kwargs)
+@endpoint DiscordChannel POST create_dm() "/users/@me/channels"
