@@ -105,13 +105,15 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Status after Phase 5 (2026-12-11)
 
-- Suite: **644/644** offline on Julia 1.13.5 (642 on 1.10.14 before the reply tests);
-  **678/678** with the live tests.
+- Suite: **644/644** offline on Julia 1.13.5 and 1.10.14; **730/730** with the live tests.
 - Live, about 90 read-only endpoint calls against the two test guilds all parsed; the
   errors were missing permissions or missing state (no welcome screen, not in voice).
-- **Not verified live yet:** endpoints that write (messages with files, threads, polls,
-  pins, stickers...), since they would post in the test guilds. Needs a test channel
-  (`DISCORD_TEST_CHANNEL`) the user agrees to use.
+- Live writes in the test channel (`DISCORD_TEST_CHANNEL`): messages with files and
+  attachment descriptions, replies, edits, reactions (and cache updates from their events),
+  polls (voters, end), public and private threads, invites with options, scheduled events
+  (dates in UTC), application emojis from a data URI, bulk delete with a reason.
+  Pins are skipped: the test bot lacks `PIN_MESSAGES`. Threads are archived, not deleted
+  (the bot lacks `MANAGE_THREADS`).
 
 ## Breaking changes so far (for the CHANGELOG)
 

@@ -63,6 +63,162 @@
             r = fetch(create_message(c, ch; content="Discord.jl live test ($(now(UTC)) UTC)"))
             @test r.ok
             @test r.val isa Message
+            r.ok && @test fetch(delete_message(c, ch, r.val.id)).ok
+        end
+    end
+
+    # Writes in a test channel: messages with files, replies, reactions, pins, polls,
+    # threads, invites, scheduled events. Everything created is deleted (threads, which the
+    # bot may not be allowed to delete, are archived).
+    if haskey(ENV, "DISCORD_TEST_CHANNEL")
+        @testset "Writing" begin
+            ch = parse(Snowflake, ENV["DISCORD_TEST_CHANNEL"])
+            guild = fetchval(get_channel(c, ch)).guild_id
+            # A 1x1 PNG.
+            png = base64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+            created = Snowflake[]
+            ok(f) = (r = fetch(f); r.ok || @warn "Request failed" r.exception; r)
+
+            @testset "Messages with files" begin
+                r = ok(create_message(c, ch;
+                    content="Discord.jl live test: files",
+                    files=["dot.png" => png, "notes.txt" => "Some notes"],
+                    attachments=[Dict(:id => 0, :description => "A dot")],
+                    reason="Live test",
+                ))
+                @test r.ok
+                m = r.val
+                push!(created, m.id)
+                @test sort(map(a -> a.filename, m.attachments)) == ["dot.png", "notes.txt"]
+                dot = only(filter(a -> a.filename == "dot.png", m.attachments))
+                @test dot.description == "A dot"
+                @test dot.width == 1
+
+                # A real reply, then an edit.
+                r = ok(reply(c, m, "A reply"))
+                @test r.ok
+                push!(created, r.val.id)
+                @test r.val.message_reference.message_id == m.id
+                @test r.val.referenced_message.id == m.id
+                r = ok(edit_message(c, ch, r.val.id; content="An edited reply"))
+                @test r.val.content == "An edited reply"
+                @test r.val.edited_timestamp isa DateTime
+
+                # Reactions, by name and with Emoji objects.
+                @test ok(create_reaction(c, ch, m.id, "👍")).ok
+                @test ok(create_reaction(c, ch, m.id, Emoji(; id=nothing, name="🔥"))).ok
+                r = ok(get_reactions(c, ch, m.id, "👍"; type=0))
+                @test only(r.val).id == me(c).id
+                @test ok(delete_all_reactions_for_emoji(c, ch, m.id, "🔥")).ok
+                @test isempty(fetchval(get_reactions(c, ch, m.id, "🔥")))
+                # The cached message is updated by the gateway events.
+                sleep(2)
+                reactions = fetchval(get_channel_message(c, ch, m.id)).reactions
+                @test map(r -> r.emoji.name, reactions) == ["👍"]
+
+                # Pins, which need a permission that bots often don't have.
+                perms = fetchval(get_channel_member_permissions(c, ch, me(c).id))
+                if has_permission(perms, PERM_PIN_MESSAGES)
+                    @test ok(pin_message(c, ch, m.id; reason="Live test")).ok
+                    r = ok(get_channel_pins(c, ch; limit=5))
+                    @test any(p -> p.message.id == m.id, r.val.items)
+                    @test ok(unpin_message(c, ch, m.id)).ok
+                else
+                    @info "Skipping pins: the bot lacks PERM_PIN_MESSAGES"
+                end
+                @test ok(trigger_typing_indicator(c, ch)).ok
+            end
+
+            @testset "Polls" begin
+                r = ok(create_message(c, ch; poll=Dict(
+                    :question => Dict(:text => "Discord.jl live test: tabs or spaces?"),
+                    :answers => [
+                        Dict(:poll_media => Dict(:text => "Tabs")),
+                        Dict(:poll_media => Dict(:text => "Spaces", :emoji => Dict(:name => "🚀"))),
+                    ],
+                    :duration => 1,
+                )))
+                @test r.ok
+                m = r.val
+                push!(created, m.id)
+                @test length(m.poll.answers) == 2
+                @test m.poll.answers[2].poll_media.emoji.name == "🚀"
+                @test isempty(fetchval(get_answer_voters(c, ch, m.id, 1)))
+                r = ok(end_poll(c, ch, m.id))
+                @test r.ok
+            end
+
+            @testset "Threads" begin
+                m = fetchval(create_message(c, ch; content="Discord.jl live test: thread"))
+                push!(created, m.id)
+                r = ok(start_thread_from_message(c, ch, m.id; name="Discord.jl live test", auto_archive_duration=60))
+                @test r.ok
+                th = r.val
+                @test th.type === CT_PUBLIC_THREAD
+                @test th.parent_id == ch
+                @test ok(create_message(c, th.id; content="In the thread")).ok
+                members = fetchval(list_thread_members(c, th.id))
+                @test any(tm -> tm.user_id == me(c).id, members)
+                @test fetchval(get_thread_member(c, th.id, me(c).id)).user_id == me(c).id
+                r = ok(start_thread_without_message(c, ch; name="Discord.jl live test (private)", type=CT_PRIVATE_THREAD))
+                @test r.ok
+                private = r.val
+                @test private.type === CT_PRIVATE_THREAD
+                @test any(t -> t.id == th.id, fetchval(list_active_guild_threads(c, guild)).threads)
+                for t in (th, private)
+                    if !fetch(delete_channel(c, t.id; reason="Live test")).ok
+                        @test ok(modify_channel(c, t.id; archived=true)).ok
+                    end
+                end
+                # Thread events arrive and parse.
+                sleep(1)
+                @test ThreadCreate in received
+            end
+
+            @testset "Invites" begin
+                # The options are sent (they were ignored before).
+                r = ok(create_channel_invite(c, ch; max_age=60, max_uses=1, unique=true))
+                @test r.ok
+                @test r.val.max_uses == 1
+                @test r.val.max_age == 60
+                @test ok(delete_invite(c, r.val.code; reason="Live test")).ok
+            end
+
+            @testset "Scheduled events" begin
+                start = floor(now(UTC), Minute) + Day(1)
+                r = ok(create_guild_scheduled_event(c, guild;
+                    name="Discord.jl live test", privacy_level=PL_GUILD_ONLY,
+                    entity_type=GSET_EXTERNAL, entity_metadata=Dict(:location => "Julia"),
+                    scheduled_start_time=start, scheduled_end_time=start + Hour(1),
+                    reason="Live test",
+                ))
+                @test r.ok
+                if r.ok
+                    e = r.val
+                    # Dates are sent in UTC.
+                    @test e.scheduled_start_time == start
+                    @test e.entity_metadata.location == "Julia"
+                    r = ok(modify_guild_scheduled_event(c, guild, e.id; description="Updated"))
+                    @test r.val.description == "Updated"
+                    @test isempty(fetchval(get_guild_scheduled_event_users(c, guild, e.id)))
+                    @test ok(delete_guild_scheduled_event(c, guild, e.id)).ok
+                    sleep(1)
+                    @test GuildScheduledEventCreate in received
+                end
+            end
+
+            @testset "Application emojis" begin
+                r = ok(create_application_emoji(c; name="djl_test_$(rand(1000:9999))", image=data_uri(png, "image/png")))
+                @test r.ok
+                if r.ok
+                    @test any(e -> e.id == r.val.id, fetchval(list_application_emojis(c)))
+                    @test ok(delete_application_emoji(c, r.val.id)).ok
+                end
+            end
+
+            # Clean up.
+            r = ok(bulk_delete_messages(c, ch; messages=created, reason="Live test"))
+            @test r.ok
         end
     end
 
