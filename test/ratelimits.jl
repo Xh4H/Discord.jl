@@ -56,7 +56,8 @@
         # The rate limited job is retried once the limit resets.
         @test waitfor(() -> length(calls) == 2)
         @test first.(calls) == [429, 200]
-        @test 0.2 <= calls[2][2] - calls[1][2] < 0.9
+        # 0.2 s later; the reset is computed from a clock in whole milliseconds.
+        @test 0.19 <= calls[2][2] - calls[1][2] < 0.9
         @test l.reset === nothing
 
         # A global 429 sets the global limit instead.
@@ -72,7 +73,8 @@
         enqueue!(global_job, l, :GET, "/users/@me")
         @test waitfor(() -> length(calls) == 2)
         @test first.(calls) == [429, 200]
-        @test 0.2 <= calls[2][2] - calls[1][2] < 0.9
+        # 0.2 s later; the reset is computed from a clock in whole milliseconds.
+        @test 0.19 <= calls[2][2] - calls[1][2] < 0.9
         @test l.reset !== nothing
         # The route's own bucket isn't marked as exhausted by a global limit.
         @test l.queues["GET /users/@me"].remaining === nothing
