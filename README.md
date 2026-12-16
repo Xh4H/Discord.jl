@@ -4,7 +4,7 @@
 
 | **Documentation** | **Build Status** | **Information** |
 |:-:|:-:|:-:|
-| [![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://xh4h.github.io/Discord.jl/dev) | [![CI](https://github.com/Xh4H/Discord.jl/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/Xh4H/Discord.jl/actions/workflows/CI.yml) | [![Discord](https://img.shields.io/badge/discord-join-7289da.svg)](https://discord.gg/ng9TjYd) [![License](https://img.shields.io/github/license/Xh4H/Discord.jl.svg)](https://github.com/Xh4H/Discord.jl/blob/master/LICENSE) |
+| [![Docs](https://img.shields.io/badge/docs-stable-blue.svg)](https://xh4h.github.io/Discord.jl/stable) [![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://xh4h.github.io/Discord.jl/dev) | [![CI](https://github.com/Xh4H/Discord.jl/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/Xh4H/Discord.jl/actions/workflows/CI.yml) | [![Discord](https://img.shields.io/badge/discord-join-7289da.svg)](https://discord.gg/ng9TjYd) [![License](https://img.shields.io/github/license/Xh4H/Discord.jl.svg)](https://github.com/Xh4H/Discord.jl/blob/master/LICENSE) |
 
 Discord.jl is the solution for creating [Discord](https://discord.com) bots with the [Julia programming language](https://julialang.org).
 
