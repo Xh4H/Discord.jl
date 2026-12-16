@@ -16,10 +16,10 @@ Discord.jl is the solution for creating [Discord](https://discord.com) bots with
 
 ## Getting started
 
-Discord.jl needs Julia 1.10 or newer. It is not registered yet: add it from the Git repository.
+Discord.jl needs Julia 1.10 or newer. Install it from the General registry:
 
 ```julia
-pkg> add https://github.com/Xh4H/Discord.jl
+pkg> add Discord
 ```
 
 The [Tutorial](tutorial.md) shows how to set up a bot in the Discord Developer Portal, and

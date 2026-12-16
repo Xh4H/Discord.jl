@@ -30,7 +30,7 @@ First, create the bot:
 Then install Discord.jl, in Julia 1.10 or newer:
 
 ```julia
-pkg> add https://github.com/Xh4H/Discord.jl
+pkg> add Discord
 ```
 
 ## Connecting
